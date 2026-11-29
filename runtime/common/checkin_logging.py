@@ -2,7 +2,7 @@
 import re
 
 def _field(value):
-    return re.sub(r"[\\r\\n\\t]+", " ", str(value or "")).strip()
+    return re.sub(r"[\r\n\t]+", " ", str(value or "")).strip()
 
 def emit_account_result(platform, account, raw_result, status):
     account_id = _field(account.get("account_id"))
