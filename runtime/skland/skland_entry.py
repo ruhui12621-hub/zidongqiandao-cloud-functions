@@ -5,6 +5,7 @@ import os
 import skyland
 from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
 from device_request_context import platform_user_agent_context
+from checkin_logging import emit_account_result, emit_run_summary
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 csv_config_path = os.path.join(ROOT, "code", "accounts.csv")
@@ -65,13 +66,6 @@ def start(account):
         with platform_user_agent_context(skyland, account):
             cred = skyland.get_cred_by_token(account["token"])
             success, messages = skyland.do_sign(cred, enabled_games=account["games"])
-        for message in messages or []:
-            game_name = "其他"
-            if isinstance(message, str) and message.startswith("[") and "]" in message:
-                game_name = message[1:message.index("]")]
-            logging.info("[签到结果][%s][账号ID=%s][账号UUID=%s][账号=%s] %s",
-                         game_name, account.get("platformUserId", ""),
-                         account.get("account_id", ""), account.get("name", ""), message)
         message_list = [str(item) for item in (messages or [])]
         failed_messages = [item for item in message_list if "签到失败了" in item or "签到失败" in item]
         if not success or not message_list or failed_messages:
@@ -89,22 +83,25 @@ def handler(context=None):
     accounts = load_accounts()
     active = [account for account in accounts if account.get("enabled", True)]
     if not active:
-        print("森空岛 accounts.csv 中没有启用的账号，未发送任何请求。", flush=True)
+        emit_run_summary("森空岛", 0, 0, 0, 0)
         return
-    failures = 0
-    attempted = 0
+
+    succeeded = failed = skipped = attempted = 0
     for account in active:
-        print("[账号上下文][account_id=%s][user_id=%s][name=%s]" % (
-            account.get("account_id", ""), account.get("platformUserId", ""),
-            account.get("name", "")), flush=True)
         if not account["games"]:
-            print("[账号执行结束][account_id=%s][status=skipped] 未选择任何签到游戏，未发送请求。" % account.get("account_id", ""), flush=True)
+            skipped += 1
+            emit_account_result("森空岛", account, "未选择任何签到游戏，未发送请求。", "skipped")
             continue
         attempted += 1
         success, message = start(account)
-        if not success:
-            failures += 1
-        print("[账号执行结束][account_id=%s][status=%s] %s" % (
-            account.get("account_id", ""), "success" if success else "failed", message), flush=True)
-    if attempted and failures == attempted:
+        if success:
+            succeeded += 1
+            result_status = "success"
+        else:
+            failed += 1
+            result_status = "failed"
+        emit_account_result("森空岛", account, message, result_status)
+
+    emit_run_summary("森空岛", len(active), succeeded, failed, skipped)
+    if attempted and failed == attempted:
         raise RuntimeError("所有实际执行的森空岛账号均签到失败")
