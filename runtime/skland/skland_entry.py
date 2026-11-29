@@ -73,7 +73,7 @@ def start(account):
                 "没有找到所选游戏的可签到角色" if not message_list else "平台返回执行失败"
             )
             raise RuntimeError(detail)
-        return True, "\\n".join(message_list)
+        return True, "\n".join(message_list)
     except Exception as exc:
         logging.exception("森空岛账号 %s 执行失败", account.get("account_id", ""))
         return False, "签到失败：" + str(exc)
