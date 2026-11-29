@@ -56,7 +56,7 @@ jobs:
       - name: Test shared CSV schema and per-account device context
         run: |
           set -euo pipefail
-          PYTHONPATH=runtime/common:runtime/skland python -m unittest -v patches.test_shared_account_runtime patches.test_platform_account_runners
+          PYTHONPATH=runtime/common:runtime/skland:runtime/hoyolab python -m unittest -v patches.test_shared_account_runtime patches.test_platform_account_runners
           python -m py_compile runtime/common/account_csv_schema.py runtime/common/device_request_context.py
           python -m py_compile runtime/hoyolab/accounts_csv.py runtime/skland/skland_entry.py
 
