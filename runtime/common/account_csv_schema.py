@@ -33,6 +33,31 @@ def validate_device_identity(row, platform, line_number=None):
     return {"device_manufacturer": manufacturer, "device_model": model, "android_version": android}
 
 
+
+def parse_enabled(value, platform, line_number=None):
+    """Parse CSV booleans strictly; never silently turn malformed values into disabled accounts."""
+    normalized = str(value or "").strip().lower()
+    if normalized in ("1", "true"):
+        return True
+    if normalized in ("0", "false"):
+        return False
+    where = " 第 %s 行" % line_number if line_number is not None else ""
+    raise ValueError("%s accounts.csv%s enabled 必须为 true/false/1/0，当前值：%r"
+                     % (platform, where, value))
+
+
+def parse_game_selection(value, allowed_games, platform, line_number=None):
+    """Parse the shared pipe-separated game list and reject unsupported or duplicate keys."""
+    items = [part.strip() for part in str(value or "").split("|") if part.strip()]
+    where = " 第 %s 行" % line_number if line_number is not None else ""
+    if len(items) != len(set(items)):
+        raise ValueError("%s accounts.csv%s games 包含重复游戏键" % (platform, where))
+    invalid = sorted(set(items) - set(allowed_games))
+    if invalid:
+        raise ValueError("%s accounts.csv%s games 包含不支持的游戏：%s"
+                         % (platform, where, "|".join(invalid)))
+    return set(items)
+
 def read_account_rows(path, expected_platform):
     if not os.path.isfile(path):
         raise FileNotFoundError("缺少必需的 accounts.csv；云函数只支持 CSV 账号")
