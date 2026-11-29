@@ -44,7 +44,7 @@ jobs:
         if: steps.source.outputs.present == 'true'
         run: |
           set -euo pipefail
-          PYTHONPATH=patches python -m unittest -v test_hoyolab_result_logs
+          PYTHONPATH=patches:runtime/common python -m unittest -v test_hoyolab_result_logs
           python -m compileall -q work/hoyolab
           echo "Shared HoYoLAB result parser tests passed; CSV adapter installs this module into the final ZIP."
           
