@@ -1,9 +1,10 @@
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
 
 from account_csv_schema import FIELDS, LEGACY_FIELDS, read_account_rows
-from device_request_context import account_device_context, _decorate
+from device_request_context import account_device_context, platform_user_agent_context, _decorate
 
 
 class SharedAccountSchemaTests(unittest.TestCase):
@@ -51,6 +52,18 @@ class DeviceRequestContextTests(unittest.TestCase):
     def test_missing_model_does_not_change_request(self):
         with account_device_context({"device_model": ""}):
             self.assertEqual(_decorate({"User-Agent": "Existing/1"}), {"User-Agent": "Existing/1"})
+
+    def test_signed_platform_headers_are_updated_before_requests_and_restored(self):
+        module = SimpleNamespace(
+            header={"User-Agent": "SklandClient/1.0"},
+            header_login={"User-Agent": "SklandLogin/1.0"},
+        )
+        row = {"device_manufacturer": "Samsung", "device_model": "SM-S9380", "android_version": "16"}
+        with platform_user_agent_context(module, row):
+            self.assertTrue(module.header["User-Agent"].endswith("Device/Samsung SM-S9380 Android/16"))
+            self.assertTrue(module.header_login["User-Agent"].endswith("Device/Samsung SM-S9380 Android/16"))
+        self.assertEqual(module.header["User-Agent"], "SklandClient/1.0")
+        self.assertEqual(module.header_login["User-Agent"], "SklandLogin/1.0")
 
 
 if __name__ == "__main__":
