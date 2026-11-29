@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from account_csv_schema import FIELDS, LEGACY_FIELDS, read_account_rows
+from account_csv_schema import FIELDS, LEGACY_FIELDS, read_account_rows, validate_device_identity
 from device_request_context import account_device_context, platform_user_agent_context, _decorate
 
 
@@ -31,6 +31,22 @@ class SharedAccountSchemaTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_account_rows(path, "hoyolab")
 
+    def test_device_identity_requires_model_manufacturer_and_android_version(self):
+        with self.assertRaisesRegex(ValueError, "device_model"):
+            validate_device_identity({
+                "device_manufacturer": "Google",
+                "device_model": "",
+                "android_version": "15",
+            }, "HoYoLAB")
+
+    def test_device_identity_is_taken_from_csv_without_fallback(self):
+        identity = validate_device_identity({
+            "device_manufacturer": "Google",
+            "device_model": "Pixel 9 Pro",
+            "android_version": "15",
+        }, "HoYoLAB")
+        self.assertEqual(identity["device_model"], "Pixel 9 Pro")
+
 
 class DeviceRequestContextTests(unittest.TestCase):
     def test_device_is_scoped_and_appended_to_existing_user_agent(self):
@@ -49,9 +65,26 @@ class DeviceRequestContextTests(unittest.TestCase):
             self.assertEqual(result["X-Device-Manufacturer"], "Google")
         self.assertEqual(_decorate(original), original)
 
-    def test_missing_model_does_not_change_request(self):
-        with account_device_context({"device_model": ""}):
-            self.assertEqual(_decorate({"User-Agent": "Existing/1"}), {"User-Agent": "Existing/1"})
+    def test_missing_model_rejects_account_before_request(self):
+        with self.assertRaisesRegex(ValueError, "device_model"):
+            with account_device_context({
+                "device_manufacturer": "Google",
+                "device_model": "",
+                "android_version": "15",
+            }):
+                _decorate({"User-Agent": "Existing/1"})
+
+    def test_hoyolab_request_replaces_baked_in_android_model(self):
+        row = {
+            "device_manufacturer": "Google",
+            "device_model": "Pixel 9 Pro",
+            "android_version": "15",
+        }
+        base = {"User-Agent": "Mozilla/5.0 (Linux; Android 12; SM-A5560 Build/V417IR; wv)"}
+        with account_device_context(row):
+            result = _decorate(base)
+        self.assertIn("Android 15; Pixel 9 Pro Build/", result["User-Agent"])
+        self.assertNotIn("SM-A5560", result["User-Agent"])
 
     def test_signed_platform_headers_replace_the_hard_coded_android_model(self):
         base = "Mozilla/5.0 (Linux; Android 12; SM-A5560 Build/V417IR; wv) AppleWebKit/537.36"
