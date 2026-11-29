@@ -53,6 +53,13 @@ jobs:
         with:
           python-version: '3.10'
 
+      - name: Test shared CSV schema and per-account device context
+        run: |
+          set -euo pipefail
+          PYTHONPATH=runtime/common python -m unittest -v patches.test_shared_account_runtime
+          python -m py_compile runtime/common/account_csv_schema.py runtime/common/device_request_context.py
+          python -m py_compile runtime/hoyolab/accounts_csv.py runtime/skland/skland_entry.py
+
       - name: Inspect HoYoLAB deployment entry
         if: steps.source.outputs.present == 'true'
         run: |
@@ -186,10 +193,18 @@ jobs:
           printf 'account_id,platform,server,name,user_id,credential,stuid,stoken,mid,games,enabled,remark,device_manufacturer,device_model,device_code,android_version,android_sdk,device_fingerprint,app_install_id\r\n' > dist/hoyolab/config/accounts.csv
           printf 'account_id,platform,server,name,user_id,credential,stuid,stoken,mid,games,enabled,remark,device_manufacturer,device_model,device_code,android_version,android_sdk,device_fingerprint,app_install_id\r\n' > dist/skland/code/accounts.csv
           rm -f dist/skland/code/INPUT_HYPERGRYPH_ACCOUNTS.json dist/skland/code/INPUT_HYPERGRYPH_TOKEN.txt dist/skland/TOKEN.txt
-          python -m py_compile dist/hoyolab/accounts_csv.py dist/hoyolab/index.py dist/hoyolab/hoyolab_result_logs.py dist/skland/skland_entry.py
+          python -m py_compile dist/hoyolab/accounts_csv.py dist/hoyolab/index.py dist/hoyolab/hoyolab_result_logs.py dist/hoyolab/account_csv_schema.py dist/hoyolab/device_request_context.py dist/skland/skland_entry.py dist/skland/account_csv_schema.py dist/skland/device_request_context.py
           if grep -R -n -E 'import yaml|yaml\\.(load|dump)|config\\.yaml|main_multi' dist/hoyolab --include='*.py'; then echo 'Legacy HoYoLAB YAML code detected'; exit 1; fi
           if find dist/hoyolab -type f -iname '*config*.yaml' | grep -q .; then echo 'Legacy HoYoLAB YAML config file detected'; exit 1; fi
           test -s dist/hoyolab/hoyolab_result_logs.py
+          test -s dist/hoyolab/account_csv_schema.py
+          test -s dist/hoyolab/device_request_context.py
+          test -s dist/skland/account_csv_schema.py
+          test -s dist/skland/device_request_context.py
+          if grep -R -n -E 'INPUT_HYPERGRYPH_ACCOUNTS\\.json|INPUT_HYPERGRYPH_TOKEN\\.txt' dist/skland --include='*.py'; then
+            echo 'Legacy Skland JSON/token account reader detected'
+            exit 1
+          fi
           grep -q 'from hoyolab_result_logs import emit_checkin_result_logs' dist/hoyolab/index.py
           (cd dist/hoyolab && zip -9 -qr "$GITHUB_WORKSPACE/hoyolab.zip" .)
           (cd dist/skland && zip -9 -qr "$GITHUB_WORKSPACE/skland.zip" .)
@@ -206,6 +221,33 @@ jobs:
             exit 1
           fi
           test -s skland.zip
+          unzip -Z1 skland.zip | grep -Fx 'account_csv_schema.py'
+          unzip -Z1 skland.zip | grep -Fx 'device_request_context.py'
+          if unzip -Z1 skland.zip | grep -E '(^|/)(INPUT_HYPERGRYPH_ACCOUNTS\\.json|INPUT_HYPERGRYPH_TOKEN\\.txt|TOKEN\\.txt)
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-function-packages
+          path: |
+            hoyolab.zip
+            skland.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish versioned release assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cloud-functions-${{ github.run_number }}-${{ github.sha }}
+          name: Cloud functions build ${{ github.run_number }}
+          generate_release_notes: true
+          files: |
+            hoyolab.zip
+            skland.zip
+; then
+            echo 'Legacy Skland account files detected in package'
+            exit 1
+          fi
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
