@@ -40,52 +40,16 @@ jobs:
           HOYOLAB_TEST_PACKAGE="$PWD/work/hoyolab" PYTHONPATH="$PWD/work/hoyolab" python patches/test_hoyolab_request_guard.py
           python -m compileall -q work/hoyolab
 
-      - name: Include per-game check-in results in HoYoLAB LTS logs
+      - name: Emit account- and game-aware HoYoLAB check-in logs
         if: steps.source.outputs.present == 'true'
         run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          path = Path("work/hoyolab/index.py")
-          source = path.read_text(encoding="utf-8")
-          helper = '''def _emit_checkin_result_logs(message):
-              """Write returned per-game results to stdout so FunctionGraph forwards them to LTS."""
-              game_names = ("崩坏学园2", "崩坏3rd", "未定事件簿", "原神", "崩坏：星穹铁道", "绝区零")
-              current_game = "其他"
-              for raw_line in str(message or "").splitlines():
-                  line = raw_line.strip()
-                  if not line:
-                      continue
-                  # Ignore empty game section headers such as "绝区零：" or "绝区零:".
-                  # They are formatting artifacts, not check-in results.
-                  empty_header = False
-                  for name in game_names:
-                      if line == name + "：" or line == name + ":":
-                          current_game = name
-                          empty_header = True
-                          break
-                      if line.startswith(name + "：") or line.startswith(name + ":"):
-                          current_game = name
-                          break
-                  if empty_header:
-                      continue
-                  print("[签到结果][{}] {}".format(current_game, line), flush=True)
-
-
-          '''
-          if "def _emit_checkin_result_logs(message):" not in source:
-              source = source.replace("def main_handler(event: dict, context: dict):", helper + "def main_handler(event: dict, context: dict):", 1)
-          call = "    _emit_checkin_result_logs(push_message)\n    push.push(status_code, push_message)"
-          if call not in source:
-              if "    push.push(status_code, push_message)" not in source:
-                  raise SystemExit("HoYoLAB main_handler result/push call not found; refusing to build without result logging")
-              source = source.replace("    push.push(status_code, push_message)", call, 1)
-          path.write_text(source, encoding="utf-8")
-          if "[签到结果][绝区零]" not in source and "_emit_checkin_result_logs" not in source:
-              raise SystemExit("HoYoLAB result logger patch verification failed")
-          print("HoYoLAB returned check-in results will be emitted as game-tagged LTS log lines.")
-          PY
-
+          set -euo pipefail
+          python patches/apply_hoyolab_result_logs.py work/hoyolab
+          PYTHONPATH=patches python -m unittest -v test_hoyolab_result_logs
+          python -m compileall -q work/hoyolab
+          grep -q '_emit_checkin_result_logs(push_message)' work/hoyolab/index.py
+          echo "HoYoLAB logs now carry stable account_id and game keys; reward-only results are associated conservatively."
+          
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
