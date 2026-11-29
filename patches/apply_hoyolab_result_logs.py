@@ -71,7 +71,7 @@ def format_checkin_result_logs(message, account_games=None):
 
         candidates = selected if len(selected) == 1 else detected if len(detected) == 1 else set()
         reward_game = next(iter(candidates)) if len(candidates) == 1 else ""
-        emitted = [(game or reward_game, line) for game, line in emitted]
+        emitted = [(reward_game if not game and any(marker in line for marker in REWARD_MARKERS) else game, line) for game, line in emitted]
         emitted.extend((reward_game, line) for line in pending_rewards)
 
         for game_key, line in emitted:
@@ -161,7 +161,7 @@ RUNTIME_HELPER = r'''def _emit_checkin_result_logs(message):
                 emitted.append((current_game, line))
         candidates = selected if len(selected) == 1 else detected if len(detected) == 1 else set()
         reward_game = next(iter(candidates)) if len(candidates) == 1 else ""
-        emitted = [(game or reward_game, line) for game, line in emitted]
+        emitted = [(reward_game if not game and any(marker in line for marker in reward_markers) else game, line) for game, line in emitted]
         emitted.extend((reward_game, line) for line in pending_rewards)
         for game_key, line in emitted:
             prefix = "[签到结果]"
