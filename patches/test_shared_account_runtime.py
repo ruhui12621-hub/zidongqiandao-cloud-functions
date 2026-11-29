@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from account_csv_schema import FIELDS, LEGACY_FIELDS, read_account_rows, validate_device_identity
+from account_csv_schema import FIELDS, LEGACY_FIELDS, read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
 from device_request_context import account_device_context, platform_user_agent_context, _decorate
 
 
@@ -46,6 +46,19 @@ class SharedAccountSchemaTests(unittest.TestCase):
             "android_version": "15",
         }, "HoYoLAB")
         self.assertEqual(identity["device_model"], "Pixel 9 Pro")
+
+    def test_enabled_value_is_strict_and_never_silently_disables(self):
+        self.assertTrue(parse_enabled("true", "HoYoLAB", 2))
+        self.assertFalse(parse_enabled("0", "HoYoLAB", 3))
+        with self.assertRaisesRegex(ValueError, "enabled"):
+            parse_enabled("treu", "HoYoLAB", 4)
+
+    def test_game_selection_is_shared_and_rejects_unknown_or_duplicate_keys(self):
+        self.assertEqual(parse_game_selection("zzz|genshin", {"zzz", "genshin"}, "HoYoLAB"), {"zzz", "genshin"})
+        with self.assertRaisesRegex(ValueError, "不支持"):
+            parse_game_selection("zzz|unknown", {"zzz"}, "HoYoLAB", 2)
+        with self.assertRaisesRegex(ValueError, "重复"):
+            parse_game_selection("zzz|zzz", {"zzz"}, "HoYoLAB", 2)
 
 
 class DeviceRequestContextTests(unittest.TestCase):
@@ -97,6 +110,21 @@ class DeviceRequestContextTests(unittest.TestCase):
             result = _decorate(base)
         self.assertIn("Android 15; Pixel 9 Pro)", result["User-Agent"])
         self.assertNotIn("Unspecified Device", result["User-Agent"])
+
+
+    def test_sequential_accounts_receive_only_their_own_device_identity(self):
+        original = {"User-Agent": "ExistingClient/1.0"}
+        first = {"device_manufacturer": "Google", "device_model": "Pixel 9", "android_version": "15"}
+        second = {"device_manufacturer": "Samsung", "device_model": "SM-S9380", "android_version": "16"}
+        with account_device_context(first):
+            first_headers = _decorate(original)
+        with account_device_context(second):
+            second_headers = _decorate(original)
+        self.assertIn("Pixel 9", first_headers["User-Agent"])
+        self.assertNotIn("SM-S9380", first_headers["User-Agent"])
+        self.assertIn("SM-S9380", second_headers["User-Agent"])
+        self.assertNotIn("Pixel 9", second_headers["User-Agent"])
+        self.assertEqual(original, {"User-Agent": "ExistingClient/1.0"})
 
     def test_signed_platform_headers_replace_the_hard_coded_android_model(self):
         base = "Mozilla/5.0 (Linux; Android 12; SM-A5560 Build/V417IR; wv) AppleWebKit/537.36"
