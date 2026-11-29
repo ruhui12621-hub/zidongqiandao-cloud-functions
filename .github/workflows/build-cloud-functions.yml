@@ -205,6 +205,10 @@ jobs:
             echo 'Legacy Skland JSON/token account reader detected'
             exit 1
           fi
+          if grep -n -E 'token_save_name|TOKEN\.txt|def (init_token|input_for_token|read|save|main)\\(' dist/skland/skyland.py; then
+            echo 'Legacy Skland token-file loader detected'
+            exit 1
+          fi
           grep -q 'from hoyolab_result_logs import emit_checkin_result_logs' dist/hoyolab/index.py
           (cd dist/hoyolab && zip -9 -qr "$GITHUB_WORKSPACE/hoyolab.zip" .)
           (cd dist/skland && zip -9 -qr "$GITHUB_WORKSPACE/skland.zip" .)
