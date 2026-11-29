@@ -94,3 +94,39 @@ def account_device_context(row):
         yield
     finally:
         _state.device = previous
+
+
+@contextmanager
+def platform_user_agent_context(module, row):
+    """Set a platform's static User-Agent before it signs/builds requests.
+
+    This is used by Skland because its request signature is generated from
+    platform headers. Mutating headers after Session.request would invalidate
+    the signature, so update the source header dictionaries first.
+    """
+    suffix = _device_suffix({
+        "device_manufacturer": row.get("device_manufacturer", ""),
+        "device_model": row.get("device_model", ""),
+        "android_version": row.get("android_version", ""),
+    })
+    if not suffix:
+        yield
+        return
+    marker = "Device/" + suffix
+    snapshots = []
+    for value in vars(module).values():
+        if not isinstance(value, dict):
+            continue
+        for key in list(value.keys()):
+            if str(key).lower() != "user-agent":
+                continue
+            original = value[key]
+            current = str(original or "").strip()
+            if marker not in current:
+                snapshots.append((value, key, original))
+                value[key] = (current + " " if current else "") + marker
+    try:
+        yield
+    finally:
+        for headers, key, original in reversed(snapshots):
+            headers[key] = original
