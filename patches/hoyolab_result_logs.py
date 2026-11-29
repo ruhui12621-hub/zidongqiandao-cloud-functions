@@ -115,7 +115,7 @@ def emit_checkin_result_logs(message, csv_path=None):
 
     def flush():
         if account is not None:
-            emit_account_result("HoYoLAB", account, "\\n".join(raw_lines), status)
+            emit_account_result("HoYoLAB", account, "\n".join(raw_lines), status)
             blocks.append(status)
 
     for raw_line in str(message or "").splitlines():
