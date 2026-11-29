@@ -199,6 +199,8 @@ jobs:
           unzip -l hoyolab.zip | head -40
           unzip -l skland.zip | head -40
           test -s hoyolab.zip
+          unzip -Z1 hoyolab.zip | grep -Fx 'hoyolab_result_logs.py'
+          unzip -p hoyolab.zip index.py | grep -q 'from hoyolab_result_logs import emit_checkin_result_logs'
           if unzip -Z1 hoyolab.zip | grep -E '(^|/)(main_multi\.py|config\.yaml|config\.yaml\.example)$'; then
             echo 'Legacy HoYoLAB YAML files detected in package'
             exit 1
