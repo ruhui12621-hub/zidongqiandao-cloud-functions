@@ -20,7 +20,7 @@ def replace_top_level_function(source, name, replacement):
         raise SystemExit("Expected one top-level %s function, found %d" % (name, len(matches)))
     node = matches[0]
     lines = source.splitlines(keepends=True)
-    replacement = replacement.rstrip() + "\\n\\n"
+    replacement = replacement.rstrip() + "\n\n"
     lines[node.lineno - 1:node.end_lineno] = [replacement]
     result = "".join(lines)
     ast.parse(result)
