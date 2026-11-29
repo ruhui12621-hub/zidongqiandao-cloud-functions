@@ -210,6 +210,18 @@ jobs:
             exit 1
           fi
           grep -q 'from hoyolab_result_logs import emit_checkin_result_logs' dist/hoyolab/index.py
+          grep -q 'def validate_device_identity' dist/hoyolab/account_csv_schema.py
+          grep -q 'def validate_device_identity' dist/skland/account_csv_schema.py
+          grep -q 'validate_device_identity(row' dist/hoyolab/accounts_csv.py
+          grep -q 'validate_device_identity(row' dist/skland/skland_entry.py
+          if grep -R -n 'Unspecified Device' dist/hoyolab/setting.py dist/hoyolab/config.py dist/hoyolab/mihoyobbs.py 2>/dev/null; then
+            echo 'Default HoYoLAB Android device placeholder remains in a game client'
+            exit 1
+          fi
+          if grep -n 'SM-A5560' dist/skland/skyland.py; then
+            echo 'Default Skland Android model remains in the game client'
+            exit 1
+          fi
           (cd dist/hoyolab && zip -9 -qr "$GITHUB_WORKSPACE/hoyolab.zip" .)
           (cd dist/skland && zip -9 -qr "$GITHUB_WORKSPACE/skland.zip" .)
 
