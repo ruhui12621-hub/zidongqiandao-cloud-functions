@@ -159,6 +159,37 @@ def patch_skland():
             binding["appCode"] = app_code
         characters.extend(bindings)
     return characters''')
+    # Isolate Endfield role failures so one malformed/network-failed role does not skip later roles.
+    skyland_source = replace_top_level_function(skyland_source, "sign_for_endfield", '''def sign_for_endfield(data: dict):
+    roles = data.get("roles") or []
+    game_name = data.get("gameName") or "终末地"
+    channel = data.get("channelName") or ""
+    if not isinstance(roles, list) or not roles:
+        return ["[%s] 未找到可签到角色，签到失败" % game_name]
+    results = []
+    for role in roles:
+        nickname = (role or {}).get("nickname") or ""
+        try:
+            response = do_sign_for_endfield(role)
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict) or payload.get("code") != 0:
+                detail = payload.get("message", "响应格式无效") if isinstance(payload, dict) else "响应格式无效"
+                results.append("[%s]角色%s(%s)签到失败了！原因：%s" % (game_name, nickname, channel, detail))
+                continue
+            result_data = payload.get("data") or {}
+            resource_map = result_data.get("resourceInfoMap") or {}
+            awards = []
+            for award in result_data.get("awardIds") or []:
+                resource = resource_map.get(award.get("id"), {})
+                awards.append("%s×%s" % (resource.get("name", "奖励"), resource.get("count", 1)))
+            results.append("[%s]角色%s(%s)签到成功，获得了:%s" % (
+                game_name, nickname, channel, ",".join(awards)))
+        except Exception as exc:
+            results.append("[%s]角色%s(%s)签到失败了！原因：%s: %s" % (
+                game_name, nickname, channel, type(exc).__name__, exc))
+            logging.exception("终末地角色 %s 签到失败", nickname)
+    return results''')
     # Return real per-account status, keep processing other games after one game fails.
     skyland_source = replace_top_level_function(skyland_source, "do_sign", '''def do_sign(cred_resp, enabled_games=None):
     http_local.token = cred_resp["token"]
