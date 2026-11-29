@@ -92,6 +92,7 @@ def handler(context=None):
         print("森空岛 accounts.csv 中没有启用的账号，未发送任何请求。", flush=True)
         return
     failures = 0
+    attempted = 0
     for account in active:
         print("[账号上下文][account_id=%s][user_id=%s][name=%s]" % (
             account.get("account_id", ""), account.get("platformUserId", ""),
@@ -99,10 +100,11 @@ def handler(context=None):
         if not account["games"]:
             print("[账号执行结束][account_id=%s][status=skipped] 未选择任何签到游戏，未发送请求。" % account.get("account_id", ""), flush=True)
             continue
+        attempted += 1
         success, message = start(account)
         if not success:
             failures += 1
         print("[账号执行结束][account_id=%s][status=%s] %s" % (
             account.get("account_id", ""), "success" if success else "failed", message), flush=True)
-    if failures == len(active):
-        raise RuntimeError("所有森空岛账号均执行失败")
+    if attempted and failures == attempted:
+        raise RuntimeError("所有实际执行的森空岛账号均签到失败")
