@@ -180,8 +180,17 @@ def apply(source_root):
     if not entry.is_file():
         raise SystemExit("HoYoLAB index.py not found; refusing to patch result logging")
     source = entry.read_text(encoding="utf-8")
-    if "def _emit_checkin_result_logs(message):" not in source:
-        marker = "def main_handler(event: dict, context: dict):"
+    marker = "def main_handler(event: dict, context: dict):"
+    if "def _emit_checkin_result_logs(message):" in source:
+        source, replaced = re.subn(
+            r"(?ms)^def _emit_checkin_result_logs\\(message\\):.*?(?=^def main_handler\\()",
+            RUNTIME_HELPER.rstrip() + "\\n\\n",
+            source,
+            count=1,
+        )
+        if replaced != 1:
+            raise SystemExit("Existing HoYoLAB result logger could not be safely replaced")
+    else:
         if marker not in source:
             raise SystemExit("HoYoLAB main_handler not found; refusing to patch result logging")
         source = source.replace(marker, RUNTIME_HELPER + marker, 1)
