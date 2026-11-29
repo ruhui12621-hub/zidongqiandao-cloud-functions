@@ -1,0 +1,60 @@
+import unittest
+
+from apply_hoyolab_result_logs import format_checkin_result_logs
+
+
+class HoYoLABResultLogTests(unittest.TestCase):
+    def test_real_overseas_zzz_log_and_reward_before_header(self):
+        message = """[账号上下文][account_id=account-a][user_id=383528134][name=HoYoLAB账号1]
+今天获得的奖励：3x「变频音擎电源」
+海外版：绝区零：
+当前只运行国际服/云游戏任务，跳过米游社登录与 Token 补齐
+[账号执行结束][account_id=account-a][status=0]"""
+        rows = format_checkin_result_logs(message, {"account-a": {"zzz"}})
+        self.assertTrue(any("[account_id=account-a][game=zzz] 今天获得的奖励" in row for row in rows))
+        self.assertTrue(any("[account_id=account-a][game=zzz] 海外版：绝区零：" in row for row in rows))
+
+    def test_two_accounts_are_isolated(self):
+        message = """[账号上下文][account_id=a][user_id=111][name=A]
+今天获得的奖励：奖励A
+海外版：绝区零：
+[账号执行结束][account_id=a][status=0]
+[账号上下文][account_id=b][user_id=222][name=B]
+今天获得的奖励：奖励B
+海外版：原神：
+[账号执行结束][account_id=b][status=0]"""
+        rows = format_checkin_result_logs(message, {"a": {"zzz"}, "b": {"genshin"}})
+        self.assertTrue(any("[account_id=a][game=zzz] 今天获得的奖励：奖励A" in row for row in rows))
+        self.assertTrue(any("[account_id=b][game=genshin] 今天获得的奖励：奖励B" in row for row in rows))
+        self.assertFalse(any("[account_id=a]" in row and "奖励B" in row for row in rows))
+        self.assertFalse(any("[account_id=b]" in row and "奖励A" in row for row in rows))
+
+    def test_multi_game_reward_is_attributed_only_when_one_game_is_identified(self):
+        message = """[账号上下文][account_id=a][user_id=111][name=A]
+今天获得的奖励：奖励A
+海外版：绝区零：
+[账号执行结束][account_id=a][status=0]"""
+        rows = format_checkin_result_logs(message, {"a": {"zzz", "genshin"}})
+        self.assertTrue(any("[account_id=a][game=zzz] 今天获得的奖励" in row for row in rows))
+
+    def test_ambiguous_reward_is_not_guessed(self):
+        message = """[账号上下文][account_id=a][user_id=111][name=A]
+今天获得的奖励：奖励A
+海外版：绝区零：
+海外版：原神：
+[账号执行结束][account_id=a][status=0]"""
+        rows = format_checkin_result_logs(message, {"a": {"zzz", "genshin"}})
+        self.assertTrue(any("[account_id=a][其他] 今天获得的奖励" in row for row in rows))
+
+    def test_header_can_be_prefixed_by_runtime_text(self):
+        message = """[账号上下文][account_id=a][user_id=111][name=A]
+2026-11-28 INFO 海外版：绝区零：
+签到成功
+[账号执行结束][account_id=a][status=0]"""
+        rows = format_checkin_result_logs(message, {"a": {"zzz"}})
+        self.assertTrue(any("[account_id=a][game=zzz] 2026-11-28 INFO 海外版" in row for row in rows))
+        self.assertTrue(any("[account_id=a][game=zzz] 签到成功" in row for row in rows))
+
+
+if __name__ == "__main__":
+    unittest.main()
