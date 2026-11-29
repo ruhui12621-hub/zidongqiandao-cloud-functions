@@ -1,6 +1,8 @@
 import unittest
+import io
+from contextlib import redirect_stdout
 
-from hoyolab_result_logs import format_checkin_result_logs
+from hoyolab_result_logs import format_checkin_result_logs, emit_checkin_result_logs
 
 
 class HoYoLABResultLogTests(unittest.TestCase):
@@ -54,6 +56,27 @@ class HoYoLABResultLogTests(unittest.TestCase):
         rows = format_checkin_result_logs(message, {"a": {"zzz"}})
         self.assertTrue(any("[account_id=a][game=zzz] 2026-11-28 INFO 海外版" in row for row in rows))
         self.assertTrue(any("[account_id=a][game=zzz] 签到成功" in row for row in rows))
+
+    def test_emitter_preserves_raw_return_and_reports_account_summary(self):
+        message = """[账号上下文][account_id=a][user_id=111][name=A]
+[原始接口返回] code=0 message=签到成功
+海外版：绝区零：
+[账号执行结束][account_id=a][status=0]
+[账号上下文][account_id=b][user_id=222][name=B]
+接口返回：网络超时
+[账号执行结束][account_id=b][status=1]
+[账号上下文][account_id=c][user_id=333][name=C]
+未选择任何签到游戏，未发送请求。
+[账号执行结束][account_id=c][status=skipped]"""
+        output = io.StringIO()
+        with redirect_stdout(output):
+            emit_checkin_result_logs(message)
+        value = output.getvalue()
+        self.assertIn("[原始接口返回] code=0 message=签到成功", value)
+        self.assertIn("[账号结果][平台=HoYoLAB][account_id=a][状态=成功]", value)
+        self.assertIn("[账号结果][平台=HoYoLAB][account_id=b][状态=失败]", value)
+        self.assertIn("[账号结果][平台=HoYoLAB][account_id=c][状态=跳过]", value)
+        self.assertIn("[运行汇总][平台=HoYoLAB][账号总数=3][成功=1][失败=1][跳过=1]", value)
 
 
 if __name__ == "__main__":
