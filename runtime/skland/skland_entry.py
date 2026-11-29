@@ -1,14 +1,13 @@
-import csv
 import hashlib
 import logging
 import os
 
 import skyland
+from account_csv_schema import read_account_rows
+from device_request_context import account_device_context
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 csv_config_path = os.path.join(ROOT, "code", "accounts.csv")
-LEGACY_FIELDS = ("account_id", "platform", "server", "name", "user_id", "credential", "stuid", "stoken", "mid", "games", "enabled", "remark")
-FIELDS = ("account_id", "platform", "server", "name", "user_id", "credential", "stuid", "stoken", "mid", "games", "enabled", "remark", "device_manufacturer", "device_model", "device_code", "android_version", "android_sdk", "device_fingerprint", "app_install_id")
 SUPPORTED_GAMES = {"arknights", "endfield"}
 logging.getLogger().setLevel(logging.INFO)
 
@@ -22,52 +21,41 @@ def _enabled(value):
 
 
 def _read_csv_accounts():
-    if os.path.getsize(csv_config_path) > 2 * 1024 * 1024:
-        raise ValueError("森空岛 accounts.csv 超过 2 MB")
-    with open(csv_config_path, "r", encoding="utf-8-sig", newline="") as source:
-        reader = csv.DictReader(source)
-        header = tuple(reader.fieldnames or ())
-        if header not in (LEGACY_FIELDS, FIELDS):
-            raise ValueError("森空岛 accounts.csv 表头不匹配；拒绝执行")
-        legacy_format = header == LEGACY_FIELDS
-        accounts, ids, tokens, user_ids = [], set(), set(), set()
-        for line, raw in enumerate(reader, start=2):
-            row = {key: str(raw.get(key) or "").strip() for key in FIELDS}
-            if legacy_format:
-                for key in FIELDS[len(LEGACY_FIELDS):]:
-                    row[key] = ""
-            if not any(row.values()):
-                continue
-            token = row["credential"]
-            games = sorted({part.strip() for part in row["games"].split("|") if part.strip()})
-            if row["platform"] != "skland" or row["server"]:
-                raise ValueError("森空岛 accounts.csv 第 %d 行平台或 server 字段错误" % line)
-            if not row["account_id"] or row["account_id"] in ids:
-                raise ValueError("森空岛 accounts.csv 第 %d 行账号 ID 为空或重复" % line)
-            active = _enabled(row["enabled"])
-            if (active and not token) or any(ch.isspace() for ch in token):
-                raise ValueError("森空岛 accounts.csv 第 %d 行启用账号 Token 无效" % line)
-            if not set(games).issubset(SUPPORTED_GAMES):
-                raise ValueError("森空岛 accounts.csv 第 %d 行游戏列表无效" % line)
-            if token and token in tokens:
-                raise ValueError("森空岛 accounts.csv 存在重复 Token")
-            if row["user_id"] and row["user_id"] in user_ids:
-                raise ValueError("森空岛 accounts.csv 存在重复 user_id")
-            if any("\n" in row[key] or "\r" in row[key] for key in ("account_id", "name", "user_id", "remark")):
-                raise ValueError("森空岛 accounts.csv 第 %d 行包含非法换行字段" % line)
-            ids.add(row["account_id"])
-            if token:
-                tokens.add(token)
-            if row["user_id"]:
-                user_ids.add(row["user_id"])
-            accounts.append({
-                "account_id": row["account_id"],
-                "platformUserId": row["user_id"] or _stable_id(token),
-                "name": row["name"], "token": token, "games": games,
-                "enabled": _enabled(row["enabled"])
-            })
-            if len(accounts) > 100:
-                raise ValueError("森空岛 accounts.csv 超过 100 个账号")
+    accounts, ids, tokens, user_ids = [], set(), set(), set()
+    for line, row in enumerate(read_account_rows(csv_config_path, "skland"), start=2):
+        if row["server"]:
+            raise ValueError("森空岛 accounts.csv 第 %d 行 server 字段必须为空" % line)
+        token = row["credential"]
+        games = sorted({part.strip() for part in row["games"].split("|") if part.strip()})
+        if not row["account_id"] or row["account_id"] in ids:
+            raise ValueError("森空岛 accounts.csv 第 %d 行账号 ID 为空或重复" % line)
+        active = _enabled(row["enabled"])
+        if (active and not token) or any(ch.isspace() for ch in token):
+            raise ValueError("森空岛 accounts.csv 第 %d 行启用账号 Token 无效" % line)
+        if not set(games).issubset(SUPPORTED_GAMES):
+            raise ValueError("森空岛 accounts.csv 第 %d 行游戏列表无效" % line)
+        if token and token in tokens:
+            raise ValueError("森空岛 accounts.csv 存在重复 Token")
+        if row["user_id"] and row["user_id"] in user_ids:
+            raise ValueError("森空岛 accounts.csv 存在重复 user_id")
+        ids.add(row["account_id"])
+        if token:
+            tokens.add(token)
+        if row["user_id"]:
+            user_ids.add(row["user_id"])
+        accounts.append({
+            "account_id": row["account_id"],
+            "platformUserId": row["user_id"] or _stable_id(token),
+            "name": row["name"], "token": token, "games": games,
+            "enabled": active,
+            "device_manufacturer": row["device_manufacturer"],
+            "device_model": row["device_model"],
+            "device_code": row["device_code"],
+            "android_version": row["android_version"],
+            "android_sdk": row["android_sdk"],
+            "device_fingerprint": row["device_fingerprint"],
+            "app_install_id": row["app_install_id"],
+        })
     return accounts
 
 
@@ -79,7 +67,8 @@ def load_accounts():
 def start(account):
     try:
         cred = skyland.get_cred_by_token(account["token"])
-        success, messages = skyland.do_sign(cred, enabled_games=account["games"])
+        with account_device_context(account):
+            success, messages = skyland.do_sign(cred, enabled_games=account["games"])
         for message in messages or []:
             game_name = "其他"
             if isinstance(message, str) and message.startswith("[") and "]" in message:
