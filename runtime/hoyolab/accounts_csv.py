@@ -3,17 +3,13 @@ import os
 
 import config
 import main
-from account_csv_schema import read_account_rows, validate_device_identity
+from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
 from device_request_context import account_device_context
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CSV_PATH = os.path.join(ROOT, "config", "accounts.csv")
 CN_GAMES = {"genshin", "honkai2", "honkai3rd", "tears_of_themis", "honkai_sr", "zzz"}
 OS_GAMES = {"genshin", "honkai3rd", "tears_of_themis", "honkai_sr", "zzz"}
-
-
-def _enabled(value):
-    return str(value or "").strip().lower() in ("1", "true", "yes", "on", "启用")
 
 
 def load_accounts():
@@ -25,17 +21,15 @@ def load_accounts():
             raise ValueError("accounts.csv 第 %d 行 server 必须为 cn/os" % line)
         if not row["account_id"] or row["account_id"] in ids:
             raise ValueError("accounts.csv 第 %d 行账号 ID 为空或重复" % line)
-        active = _enabled(row["enabled"])
+        active = parse_enabled(row["enabled"], "HoYoLAB", line)
         if active:
             validate_device_identity(row, "HoYoLAB", line)
         if active and not row["credential"]:
             raise ValueError("accounts.csv 第 %d 行启用账号缺少 credential" % line)
         if active and row["server"] == "cn" and not all(row[key] for key in ("stuid", "stoken", "mid")):
             raise ValueError("accounts.csv 第 %d 行国服账号缺少 stuid/stoken/mid" % line)
-        games = {part.strip() for part in row["games"].split("|") if part.strip()}
         allowed = CN_GAMES if row["server"] == "cn" else OS_GAMES
-        if not games.issubset(allowed):
-            raise ValueError("accounts.csv 第 %d 行游戏列表无效" % line)
+        games = parse_game_selection(row["games"], allowed, "HoYoLAB", line)
         if row["credential"] and row["credential"] in credentials:
             raise ValueError("accounts.csv 存在重复凭据；拒绝重复执行")
         if row["user_id"] and (row["server"], row["user_id"]) in user_ids:
@@ -59,6 +53,9 @@ def _make_config(base, row):
     data.setdefault("cloud_games", {})
     data.setdefault("mihoyobbs", {})
     data.setdefault("web_activity", {})
+    # CSV only expresses game check-ins; do not inherit unrelated package tasks.
+    data["mihoyobbs"]["enable"] = False
+    data["web_activity"]["enable"] = False
     data["device"] = {
         "manufacturer": row.get("device_manufacturer", ""),
         "model": row.get("device_model", ""),
@@ -114,6 +111,14 @@ def run_accounts(context=None):
     config.serverless = True
     try:
         for row in active:
+            if not row["games_set"]:
+                marker = "[账号上下文][account_id=%s][user_id=%s][name=%s]" % (
+                    row["account_id"], row["user_id"], row["name"] or row["account_id"])
+                print(marker, flush=True)
+                message = "未选择任何签到游戏，未发送请求。"
+                results.append((row, 0, message))
+                print("[账号执行结束][account_id=%s][status=skipped] %s" % (row["account_id"], message), flush=True)
+                continue
             account_config = _make_config(base, row)
 
             def load_current_csv_account(data=account_config):
