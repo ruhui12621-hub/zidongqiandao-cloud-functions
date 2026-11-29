@@ -133,9 +133,10 @@ def run_accounts(context=None):
                 with account_device_context(row):
                     status, message = main.main()
                 if status not in (0, 1, 2, 3):
+                    unknown_status = status
                     failures += 1
                     status = 1
-                    message = "签到引擎返回未知状态码，按失败处理：%r；%s" % (status, message or "")
+                    message = "签到引擎返回未知状态码，按失败处理：%r；%s" % (unknown_status, message or "")
                 elif status in (1, 2):
                     failures += 1
                 if status == 3:
