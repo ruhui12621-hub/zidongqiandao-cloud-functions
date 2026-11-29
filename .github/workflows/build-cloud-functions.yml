@@ -40,15 +40,13 @@ jobs:
           HOYOLAB_TEST_PACKAGE="$PWD/work/hoyolab" PYTHONPATH="$PWD/work/hoyolab" python patches/test_hoyolab_request_guard.py
           python -m compileall -q work/hoyolab
 
-      - name: Emit account- and game-aware HoYoLAB check-in logs
+      - name: Test shared HoYoLAB account and game result parser
         if: steps.source.outputs.present == 'true'
         run: |
           set -euo pipefail
-          python patches/apply_hoyolab_result_logs.py work/hoyolab
           PYTHONPATH=patches python -m unittest -v test_hoyolab_result_logs
           python -m compileall -q work/hoyolab
-          grep -q '_emit_checkin_result_logs(push_message)' work/hoyolab/index.py
-          echo "HoYoLAB logs now carry stable account_id and game keys; reward-only results are associated conservatively."
+          echo "Shared HoYoLAB result parser tests passed; CSV adapter installs this module into the final ZIP."
           
       - name: Set up Python
         uses: actions/setup-python@v5
