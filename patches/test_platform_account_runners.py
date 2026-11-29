@@ -201,6 +201,8 @@ class SklandMultiAccountRunnerTests(unittest.TestCase):
 
         def fail_first(cred, enabled_games=None):
             if cred["token"] == "token-a":
+                self.calls.append(("sign", "token-a", set(enabled_games or ()),
+                                   self.skyland.header["User-Agent"]))
                 raise RuntimeError("account-a simulated failure")
             return original(cred, enabled_games)
 
@@ -217,7 +219,12 @@ class SklandMultiAccountRunnerTests(unittest.TestCase):
             self.row("skip", "token-skip", "Pixel 8", ""),
             self.row("fail", "token-fail", "Pixel 9", "arknights"),
         ])
-        self.skyland.do_sign = lambda cred, enabled_games=None: (False, ["签到失败"])
+        def always_fail(cred, enabled_games=None):
+            self.calls.append(("sign", cred["token"], set(enabled_games or ()),
+                               self.skyland.header["User-Agent"]))
+            return False, ["签到失败"]
+
+        self.skyland.do_sign = always_fail
         with self.assertRaisesRegex(RuntimeError, "所有实际执行"):
             self.entry.handler()
         self.assertEqual([call[1] for call in self.calls if call[0] == "sign"], ["token-fail"])
