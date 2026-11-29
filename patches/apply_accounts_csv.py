@@ -12,6 +12,21 @@ SKLAND = ROOT / "skland"
 REPO = Path(__file__).resolve().parents[1]
 
 
+def replace_top_level_function(source, name, replacement):
+    tree = ast.parse(source)
+    matches = [node for node in tree.body
+               if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name]
+    if len(matches) != 1:
+        raise SystemExit("Expected one top-level %s function, found %d" % (name, len(matches)))
+    node = matches[0]
+    lines = source.splitlines(keepends=True)
+    replacement = replacement.rstrip() + "\\n\\n"
+    lines[node.lineno - 1:node.end_lineno] = [replacement]
+    result = "".join(lines)
+    ast.parse(result)
+    return result
+
+
 def patch_hoyolab_config():
     target = HOYO / "config.py"
     source = target.read_text(encoding="utf-8")
@@ -118,6 +133,63 @@ def patch_skland():
     skyland_source = skyland_file.read_text(encoding="utf-8")
     # The previous fixed Samsung model is not a fallback; the runtime must supply CSV identity.
     skyland_source = skyland_source.replace("SM-A5560", "CSV_DEVICE_REQUIRED")
+    # Fail closed on binding-list authentication/API errors instead of treating them as an empty account.
+    skyland_source = replace_top_level_function(skyland_source, "get_binding_list", '''def get_binding_list():
+    response = requests.get(
+        binding_url,
+        headers=get_sign_header(binding_url, "get", None, http_local.header),
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict) or payload.get("code") != 0:
+        detail = payload.get("message", "响应格式无效") if isinstance(payload, dict) else "响应格式无效"
+        raise RuntimeError("获取森空岛绑定角色失败：" + str(detail))
+    data = payload.get("data")
+    if not isinstance(data, dict) or not isinstance(data.get("list"), list):
+        raise RuntimeError("森空岛绑定角色响应缺少 data.list")
+    characters = []
+    for item in data["list"]:
+        app_code = item.get("appCode")
+        if app_code not in ("arknights", "endfield"):
+            continue
+        bindings = item.get("bindingList")
+        if not isinstance(bindings, list):
+            raise RuntimeError("森空岛 %s 绑定角色列表格式无效" % app_code)
+        for binding in bindings:
+            binding["appCode"] = app_code
+        characters.extend(bindings)
+    return characters''')
+    # Return real per-account status, keep processing other games after one game fails.
+    skyland_source = replace_top_level_function(skyland_source, "do_sign", '''def do_sign(cred_resp, enabled_games=None):
+    http_local.token = cred_resp["token"]
+    http_local.header = header.copy()
+    http_local.header["cred"] = cred_resp["cred"]
+    characters = get_binding_list()
+    if enabled_games is not None:
+        enabled_games = set(enabled_games)
+        characters = [item for item in characters if item.get("appCode") in enabled_games]
+    if not characters:
+        return False, ["没有找到所选游戏的可签到角色"]
+    success = True
+    logs_out = []
+    for item in characters:
+        app_code = item.get("appCode", "")
+        try:
+            if app_code == "arknights":
+                messages = sign_for_arknights(item)
+            elif app_code == "endfield":
+                messages = sign_for_endfield(item)
+            else:
+                continue
+            messages = [str(message) for message in (messages or [])]
+            if not messages or any("签到失败了" in message or "签到失败" in message for message in messages):
+                success = False
+            logs_out.extend(messages)
+        except Exception as exc:
+            success = False
+            logs_out.append("[%s] 签到执行异常：%s: %s" % (app_code, type(exc).__name__, exc))
+            logging.exception("森空岛 %s 签到失败", app_code)
+    return success, logs_out''')
     skyland_source = skyland_source.replace(
         "            os.remove(token_save_name)",
         "            # Per-account credentials live in accounts.csv; no shared token file exists."
