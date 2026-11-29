@@ -3,7 +3,7 @@ import logging
 import os
 
 import skyland
-from account_csv_schema import read_account_rows, validate_device_identity
+from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
 from device_request_context import platform_user_agent_context
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -16,26 +16,20 @@ def _stable_id(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def _enabled(value):
-    return str(value or "").strip().lower() in ("1", "true", "yes", "on", "启用")
-
-
 def _read_csv_accounts():
     accounts, ids, tokens, user_ids = [], set(), set(), set()
     for line, row in enumerate(read_account_rows(csv_config_path, "skland"), start=2):
         if row["server"]:
             raise ValueError("森空岛 accounts.csv 第 %d 行 server 字段必须为空" % line)
         token = row["credential"]
-        games = sorted({part.strip() for part in row["games"].split("|") if part.strip()})
+        games = sorted(parse_game_selection(row["games"], SUPPORTED_GAMES, "森空岛", line))
         if not row["account_id"] or row["account_id"] in ids:
             raise ValueError("森空岛 accounts.csv 第 %d 行账号 ID 为空或重复" % line)
-        active = _enabled(row["enabled"])
+        active = parse_enabled(row["enabled"], "森空岛", line)
         if active:
             validate_device_identity(row, "森空岛", line)
         if (active and not token) or any(ch.isspace() for ch in token):
             raise ValueError("森空岛 accounts.csv 第 %d 行启用账号 Token 无效" % line)
-        if not set(games).issubset(SUPPORTED_GAMES):
-            raise ValueError("森空岛 accounts.csv 第 %d 行游戏列表无效" % line)
         if token and token in tokens:
             raise ValueError("森空岛 accounts.csv 存在重复 Token")
         if row["user_id"] and row["user_id"] in user_ids:
@@ -78,9 +72,14 @@ def start(account):
             logging.info("[签到结果][%s][账号ID=%s][账号UUID=%s][账号=%s] %s",
                          game_name, account.get("platformUserId", ""),
                          account.get("account_id", ""), account.get("name", ""), message)
-        if not success:
-            raise RuntimeError("森空岛签到执行返回失败")
-        return True, "\n".join(messages or [])
+        message_list = [str(item) for item in (messages or [])]
+        failed_messages = [item for item in message_list if "签到失败了" in item or "签到失败" in item]
+        if not success or not message_list or failed_messages:
+            detail = "；".join(failed_messages) if failed_messages else (
+                "没有找到所选游戏的可签到角色" if not message_list else "平台返回执行失败"
+            )
+            raise RuntimeError(detail)
+        return True, "\\n".join(message_list)
     except Exception as exc:
         logging.exception("森空岛账号 %s 执行失败", account.get("account_id", ""))
         return False, "签到失败：" + str(exc)
