@@ -124,7 +124,11 @@ def patch_skland():
     lines = skyland_source.splitlines(keepends=True)
     remove_ranges = []
     for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in obsolete_functions:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+            node.name in obsolete_functions or
+            any(isinstance(child, ast.Name) and child.id in {"init_token", "token_save_name", "token_env"}
+                for child in ast.walk(node))
+        ):
             remove_ranges.append((node.lineno - 1, node.end_lineno))
         elif isinstance(node, (ast.Assign, ast.AnnAssign)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
@@ -134,7 +138,7 @@ def patch_skland():
         del lines[begin:finish]
     skyland_source = "".join(lines)
     ast.parse(skyland_source, filename=str(skyland_file))
-    if any(marker in skyland_source for marker in ("token_save_name", "TOKEN.txt", "INPUT_HYPERGRYPH_TOKEN.txt")):
+    if any(marker in skyland_source for marker in ("token_save_name", "token_env", "init_token", "input_for_token", "TOKEN.txt", "INPUT_HYPERGRYPH_TOKEN.txt")):
         raise SystemExit("Legacy Skland token-file account reader remains in skyland.py")
     skyland_file.write_text(skyland_source, encoding="utf-8")
     (SKLAND / "skland_entry.py").write_text(
