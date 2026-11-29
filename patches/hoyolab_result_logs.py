@@ -122,8 +122,8 @@ def emit_checkin_result_logs(message, csv_path=None):
         context = CONTEXT_RE.search(raw_line)
         if context:
             flush()
-            user_match = re.search(r"\\[user_id=([^\\]]*)\\]", raw_line)
-            name_match = re.search(r"\\[name=([^\\]]*)\\]", raw_line)
+            user_match = re.search(r"\[user_id=([^\]]*)\]", raw_line)
+            name_match = re.search(r"\[name=([^\]]*)\]", raw_line)
             account = {
                 "account_id": context.group(1).strip(),
                 "platformUserId": user_match.group(1) if user_match else "",
@@ -133,7 +133,7 @@ def emit_checkin_result_logs(message, csv_path=None):
             status = "unknown"
             continue
         if FINISH_RE.search(raw_line):
-            status_match = re.search(r"\\[status=([^\\]]+)\\]", raw_line)
+            status_match = re.search(r"\[status=([^\]]+)\]", raw_line)
             code = status_match.group(1) if status_match else "unknown"
             status = {"0": "success", "1": "failed", "2": "failed", "3": "challenge", "skipped": "skipped"}.get(code, "unknown")
             flush()
