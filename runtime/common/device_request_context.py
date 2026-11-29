@@ -36,7 +36,7 @@ def _rewrite_android_user_agent(current, device):
         updated = re.sub(r"(Android\s+)[0-9.]+", lambda m: m.group(1) + android, updated, count=1)
     if model:
         # Replace explicit placeholder devices as well as hard-coded Android Build models.
-        updated = re.sub(r"(?i)Unspecified Device", lambda _: model, updated)
+        updated = re.sub(r"(?i)(?:Unspecified Device|CSV_DEVICE_REQUIRED)", lambda _: model, updated)
         pattern = r"(Android\s+[0-9.]+;\s*)([^;)]+?)(?=;|\)|\s+Build/)"
         updated, _ = re.subn(pattern, lambda m: m.group(1) + model, updated, count=1)
     return updated
