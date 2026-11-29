@@ -66,8 +66,8 @@ def load_accounts():
 
 def start(account):
     try:
-        cred = skyland.get_cred_by_token(account["token"])
         with account_device_context(account):
+            cred = skyland.get_cred_by_token(account["token"])
             success, messages = skyland.do_sign(cred, enabled_games=account["games"])
         for message in messages or []:
             game_name = "其他"
