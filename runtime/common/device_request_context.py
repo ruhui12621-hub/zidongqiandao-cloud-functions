@@ -127,8 +127,8 @@ def platform_user_agent_context(module, row):
             current = str(original or "").strip()
             updated = current
             if android:
-                updated = re.sub(r"Android\\s+[0-9.]+", "Android " + android, updated, count=1)
-            model_pattern = r"(Android\\s+[0-9.]+;\\s*)([^;]+?)(\\s+Build/)"
+                updated = re.sub(r"Android\s+[0-9.]+", "Android " + android, updated, count=1)
+            model_pattern = r"(Android\s+[0-9.]+;\s*)([^;]+?)(\s+Build/)"
             updated, count = re.subn(model_pattern, lambda match: match.group(1) + model + match.group(3),
                                      updated, count=1) if model else (updated, 0)
             if count == 0 and marker not in updated:
