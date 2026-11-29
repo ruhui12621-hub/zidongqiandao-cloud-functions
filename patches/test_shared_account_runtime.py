@@ -86,6 +86,18 @@ class DeviceRequestContextTests(unittest.TestCase):
         self.assertIn("Android 15; Pixel 9 Pro Build/", result["User-Agent"])
         self.assertNotIn("SM-A5560", result["User-Agent"])
 
+    def test_hoyolab_request_replaces_unspecified_device_placeholder(self):
+        row = {
+            "device_manufacturer": "Google",
+            "device_model": "Pixel 9 Pro",
+            "android_version": "15",
+        }
+        base = {"User-Agent": "Mozilla/5.0 (Linux; Android 12; Unspecified Device) AppleWebKit"}
+        with account_device_context(row):
+            result = _decorate(base)
+        self.assertIn("Android 15; Pixel 9 Pro)", result["User-Agent"])
+        self.assertNotIn("Unspecified Device", result["User-Agent"])
+
     def test_signed_platform_headers_replace_the_hard_coded_android_model(self):
         base = "Mozilla/5.0 (Linux; Android 12; SM-A5560 Build/V417IR; wv) AppleWebKit/537.36"
         module = SimpleNamespace(
