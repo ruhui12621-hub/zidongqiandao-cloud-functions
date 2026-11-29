@@ -183,8 +183,8 @@ def apply(source_root):
     marker = "def main_handler(event: dict, context: dict):"
     if "def _emit_checkin_result_logs(message):" in source:
         source, replaced = re.subn(
-            r"(?ms)^def _emit_checkin_result_logs\\(message\\):.*?(?=^def main_handler\\()",
-            RUNTIME_HELPER.rstrip() + "\\n\\n",
+            r"(?ms)^def _emit_checkin_result_logs\(message\\):.*?(?=^def main_handler\()",
+            RUNTIME_HELPER.rstrip() + "\n\n",
             source,
             count=1,
         )
