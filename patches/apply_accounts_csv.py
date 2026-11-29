@@ -127,7 +127,7 @@ def patch_skland():
     stale_account_refs = []
     for path in SKLAND.rglob("*.py"):
         content = path.read_text(encoding="utf-8")
-        if re.search(r"INPUT_HYPERGRYPH_ACCOUNTS\\.json|INPUT_HYPERGRYPH_TOKEN\\.txt", content):
+        if re.search(r"INPUT_HYPERGRYPH_ACCOUNTS\.json|INPUT_HYPERGRYPH_TOKEN\.txt", content):
             stale_account_refs.append(str(path.relative_to(SKLAND)))
     if stale_account_refs:
         raise SystemExit("Legacy Skland JSON/token account readers remain: " + ", ".join(stale_account_refs))
