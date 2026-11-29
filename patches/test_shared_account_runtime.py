@@ -53,17 +53,20 @@ class DeviceRequestContextTests(unittest.TestCase):
         with account_device_context({"device_model": ""}):
             self.assertEqual(_decorate({"User-Agent": "Existing/1"}), {"User-Agent": "Existing/1"})
 
-    def test_signed_platform_headers_are_updated_before_requests_and_restored(self):
+    def test_signed_platform_headers_replace_the_hard_coded_android_model(self):
+        base = "Mozilla/5.0 (Linux; Android 12; SM-A5560 Build/V417IR; wv) AppleWebKit/537.36"
         module = SimpleNamespace(
-            header={"User-Agent": "SklandClient/1.0"},
-            header_login={"User-Agent": "SklandLogin/1.0"},
+            header={"User-Agent": base},
+            header_login={"User-Agent": base},
         )
         row = {"device_manufacturer": "Samsung", "device_model": "SM-S9380", "android_version": "16"}
         with platform_user_agent_context(module, row):
-            self.assertTrue(module.header["User-Agent"].endswith("Device/Samsung SM-S9380 Android/16"))
-            self.assertTrue(module.header_login["User-Agent"].endswith("Device/Samsung SM-S9380 Android/16"))
-        self.assertEqual(module.header["User-Agent"], "SklandClient/1.0")
-        self.assertEqual(module.header_login["User-Agent"], "SklandLogin/1.0")
+            expected = "Android 16; SM-S9380 Build/V417IR"
+            self.assertIn(expected, module.header["User-Agent"])
+            self.assertIn(expected, module.header_login["User-Agent"])
+            self.assertNotIn("SM-A5560", module.header["User-Agent"])
+        self.assertEqual(module.header["User-Agent"], base)
+        self.assertEqual(module.header_login["User-Agent"], base)
 
 
 if __name__ == "__main__":
