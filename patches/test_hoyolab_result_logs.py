@@ -1,6 +1,6 @@
 import unittest
 
-from apply_hoyolab_result_logs import format_checkin_result_logs
+from hoyolab_result_logs import format_checkin_result_logs
 
 
 class HoYoLABResultLogTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class HoYoLABResultLogTests(unittest.TestCase):
         self.assertFalse(any("[account_id=a]" in row and "奖励B" in row for row in rows))
         self.assertFalse(any("[account_id=b]" in row and "奖励A" in row for row in rows))
 
-    def test_multi_game_reward_is_attributed_only_when_one_game_is_identified(self):
+    def test_multi_game_reward_uses_single_identified_game_section(self):
         message = """[账号上下文][account_id=a][user_id=111][name=A]
 今天获得的奖励：奖励A
 海外版：绝区零：
