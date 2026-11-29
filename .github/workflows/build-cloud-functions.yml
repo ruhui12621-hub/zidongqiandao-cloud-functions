@@ -56,7 +56,7 @@ jobs:
       - name: Test shared CSV schema and per-account device context
         run: |
           set -euo pipefail
-          PYTHONPATH=runtime/common python -m unittest -v patches.test_shared_account_runtime
+          PYTHONPATH=runtime/common:runtime/skland python -m unittest -v patches.test_shared_account_runtime patches.test_platform_account_runners
           python -m py_compile runtime/common/account_csv_schema.py runtime/common/device_request_context.py
           python -m py_compile runtime/hoyolab/accounts_csv.py runtime/skland/skland_entry.py
 
@@ -214,6 +214,12 @@ jobs:
           grep -q 'def validate_device_identity' dist/skland/account_csv_schema.py
           grep -q 'validate_device_identity(row' dist/hoyolab/accounts_csv.py
           grep -q 'validate_device_identity(row' dist/skland/skland_entry.py
+          grep -q 'def parse_enabled' dist/hoyolab/account_csv_schema.py
+          grep -q 'def parse_game_selection' dist/skland/account_csv_schema.py
+          grep -q 'mihoyobbs.*enable.*False' dist/hoyolab/accounts_csv.py
+          grep -q 'web_activity.*enable.*False' dist/hoyolab/accounts_csv.py
+          grep -q '没有找到所选游戏的可签到角色' dist/skland/skyland.py
+          grep -q '获取森空岛绑定角色失败' dist/skland/skyland.py
           if grep -R -n 'Unspecified Device' dist/hoyolab/setting.py dist/hoyolab/config.py dist/hoyolab/mihoyobbs.py 2>/dev/null; then
             echo 'Default HoYoLAB Android device placeholder remains in a game client'
             exit 1
