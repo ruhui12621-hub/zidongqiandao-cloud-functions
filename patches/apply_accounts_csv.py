@@ -2,6 +2,7 @@
 """Install strict CSV-only account runners into FunctionGraph packages."""
 from pathlib import Path
 import re
+import shutil
 import sys
 
 ROOT = Path(sys.argv[1])
@@ -83,6 +84,9 @@ def main_handler(event: dict, context: dict):
         (REPO / "runtime" / "hoyolab" / "accounts_csv.py").read_text(encoding="utf-8"),
         encoding="utf-8"
     )
+    for package in (HOYO, SKLAND):
+        for shared_name in ("account_csv_schema.py", "device_request_context.py"):
+            shutil.copyfile(REPO / "runtime" / "common" / shared_name, package / shared_name)
     for stale in (HOYO / "main_multi.py", HOYO / "config" / "config.yaml",
                   HOYO / "config" / "config.yaml.example"):
         stale.unlink(missing_ok=True)
@@ -114,6 +118,19 @@ def patch_skland():
         (REPO / "runtime" / "skland" / "skland_entry.py").read_text(encoding="utf-8"),
         encoding="utf-8"
     )
+    for shared_name in ("account_csv_schema.py", "device_request_context.py"):
+        shutil.copyfile(REPO / "runtime" / "common" / shared_name, SKLAND / shared_name)
+    for stale in (SKLAND / "code" / "INPUT_HYPERGRYPH_ACCOUNTS.json",
+                  SKLAND / "code" / "INPUT_HYPERGRYPH_TOKEN.txt",
+                  SKLAND / "TOKEN.txt"):
+        stale.unlink(missing_ok=True)
+    stale_account_refs = []
+    for path in SKLAND.rglob("*.py"):
+        content = path.read_text(encoding="utf-8")
+        if re.search(r"INPUT_HYPERGRYPH_ACCOUNTS\\.json|INPUT_HYPERGRYPH_TOKEN\\.txt", content):
+            stale_account_refs.append(str(path.relative_to(SKLAND)))
+    if stale_account_refs:
+        raise SystemExit("Legacy Skland JSON/token account readers remain: " + ", ".join(stale_account_refs))
 
 
 patch_hoyolab()
