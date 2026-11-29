@@ -26,6 +26,8 @@ def load_accounts():
         if not row["account_id"] or row["account_id"] in ids:
             raise ValueError("accounts.csv 第 %d 行账号 ID 为空或重复" % line)
         active = _enabled(row["enabled"])
+        if active:
+            validate_device_identity(row, "HoYoLAB", line)
         if active and not row["credential"]:
             raise ValueError("accounts.csv 第 %d 行启用账号缺少 credential" % line)
         if active and row["server"] == "cn" and not all(row[key] for key in ("stuid", "stoken", "mid")):
