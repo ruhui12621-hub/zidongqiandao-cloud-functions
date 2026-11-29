@@ -101,7 +101,7 @@ def main_handler(event: dict, context: dict):
         encoding="utf-8"
     )
     for package in (HOYO, SKLAND):
-        for shared_name in ("account_csv_schema.py", "device_request_context.py"):
+        for shared_name in ("account_csv_schema.py", "device_request_context.py", "checkin_logging.py"):
             shutil.copyfile(REPO / "runtime" / "common" / shared_name, package / shared_name)
     for stale in (HOYO / "main_multi.py", HOYO / "config" / "config.yaml",
                   HOYO / "config" / "config.yaml.example"):
