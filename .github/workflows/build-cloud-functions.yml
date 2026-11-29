@@ -194,14 +194,14 @@ jobs:
           printf 'account_id,platform,server,name,user_id,credential,stuid,stoken,mid,games,enabled,remark,device_manufacturer,device_model,device_code,android_version,android_sdk,device_fingerprint,app_install_id\r\n' > dist/skland/code/accounts.csv
           rm -f dist/skland/code/INPUT_HYPERGRYPH_ACCOUNTS.json dist/skland/code/INPUT_HYPERGRYPH_TOKEN.txt dist/skland/TOKEN.txt
           python -m py_compile dist/hoyolab/accounts_csv.py dist/hoyolab/index.py dist/hoyolab/hoyolab_result_logs.py dist/hoyolab/account_csv_schema.py dist/hoyolab/device_request_context.py dist/skland/skland_entry.py dist/skland/account_csv_schema.py dist/skland/device_request_context.py
-          if grep -R -n -E 'import yaml|yaml\\.(load|dump)|config\\.yaml|main_multi' dist/hoyolab --include='*.py'; then echo 'Legacy HoYoLAB YAML code detected'; exit 1; fi
+          if grep -R -n -E 'import yaml|yaml\.(load|dump)|config\.yaml|main_multi' dist/hoyolab --include='*.py'; then echo 'Legacy HoYoLAB YAML code detected'; exit 1; fi
           if find dist/hoyolab -type f -iname '*config*.yaml' | grep -q .; then echo 'Legacy HoYoLAB YAML config file detected'; exit 1; fi
           test -s dist/hoyolab/hoyolab_result_logs.py
           test -s dist/hoyolab/account_csv_schema.py
           test -s dist/hoyolab/device_request_context.py
           test -s dist/skland/account_csv_schema.py
           test -s dist/skland/device_request_context.py
-          if grep -R -n -E 'INPUT_HYPERGRYPH_ACCOUNTS\\.json|INPUT_HYPERGRYPH_TOKEN\\.txt' dist/skland --include='*.py'; then
+          if grep -R -n -E 'INPUT_HYPERGRYPH_ACCOUNTS\.json|INPUT_HYPERGRYPH_TOKEN\.txt' dist/skland --include='*.py'; then
             echo 'Legacy Skland JSON/token account reader detected'
             exit 1
           fi
@@ -219,14 +219,14 @@ jobs:
           unzip -Z1 hoyolab.zip | grep -Fx 'account_csv_schema.py'
           unzip -Z1 hoyolab.zip | grep -Fx 'device_request_context.py'
           unzip -p hoyolab.zip index.py | grep -q 'from hoyolab_result_logs import emit_checkin_result_logs'
-          if unzip -Z1 hoyolab.zip | grep -E '(^|/)(main_multi\\.py|config\\.yaml|config\\.yaml\\.example)$'; then
+          if unzip -Z1 hoyolab.zip | grep -E '(^|/)(main_multi\.py|config\.yaml|config\.yaml\.example)$'; then
             echo 'Legacy HoYoLAB YAML files detected in package'
             exit 1
           fi
           test -s skland.zip
           unzip -Z1 skland.zip | grep -Fx 'account_csv_schema.py'
           unzip -Z1 skland.zip | grep -Fx 'device_request_context.py'
-          if unzip -Z1 skland.zip | grep -E '(^|/)(INPUT_HYPERGRYPH_ACCOUNTS\\.json|INPUT_HYPERGRYPH_TOKEN\\.txt|TOKEN\\.txt)$'; then
+          if unzip -Z1 skland.zip | grep -E '(^|/)(INPUT_HYPERGRYPH_ACCOUNTS\.json|INPUT_HYPERGRYPH_TOKEN\.txt|TOKEN\.txt)$'; then
             echo 'Legacy Skland account files detected in package'
             exit 1
           fi
