@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install strict CSV-only account runners into FunctionGraph packages."""
 from pathlib import Path
+import ast
 import re
 import shutil
 import sys
@@ -111,8 +112,30 @@ def patch_skland():
     skyland_source = skyland_file.read_text(encoding="utf-8")
     skyland_source = skyland_source.replace(
         "            os.remove(token_save_name)",
-        "            # Per-account credentials live in accounts.csv; never delete shared token storage."
+        "            # Per-account credentials live in accounts.csv; no shared token file exists."
     )
+    tree = ast.parse(skyland_source)
+    obsolete_functions = {
+        "read", "save", "init_token", "input_for_token", "main",
+        "login_by_phone_code", "login_by_password", "login_by_token",
+        "parse_user_token", "get_token",
+    }
+    obsolete_names = {"token_save_name", "token_env", "add_account"}
+    lines = skyland_source.splitlines(keepends=True)
+    remove_ranges = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in obsolete_functions:
+            remove_ranges.append((node.lineno - 1, node.end_lineno))
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(target, ast.Name) and target.id in obsolete_names for target in targets):
+                remove_ranges.append((node.lineno - 1, node.end_lineno))
+    for begin, finish in sorted(remove_ranges, reverse=True):
+        del lines[begin:finish]
+    skyland_source = "".join(lines)
+    ast.parse(skyland_source, filename=str(skyland_file))
+    if any(marker in skyland_source for marker in ("token_save_name", "TOKEN.txt", "INPUT_HYPERGRYPH_TOKEN.txt")):
+        raise SystemExit("Legacy Skland token-file account reader remains in skyland.py")
     skyland_file.write_text(skyland_source, encoding="utf-8")
     (SKLAND / "skland_entry.py").write_text(
         (REPO / "runtime" / "skland" / "skland_entry.py").read_text(encoding="utf-8"),
