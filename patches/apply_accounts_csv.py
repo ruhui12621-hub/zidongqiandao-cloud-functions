@@ -92,6 +92,12 @@ def main_handler(event: dict, context: dict):
                   HOYO / "config" / "config.yaml.example"):
         stale.unlink(missing_ok=True)
 
+    # Remove packaged fallback phone names; runtime replaces this neutral marker from accounts.csv.
+    for path in HOYO.rglob("*.py"):
+        content = path.read_text(encoding="utf-8")
+        content = content.replace("Unspecified Device", "CSV_DEVICE_REQUIRED")
+        path.write_text(content, encoding="utf-8")
+
     requirements = HOYO / "requirements.txt"
     if requirements.exists():
         lines = [line for line in requirements.read_text(encoding="utf-8").splitlines()
@@ -110,6 +116,8 @@ def main_handler(event: dict, context: dict):
 def patch_skland():
     skyland_file = SKLAND / "skyland.py"
     skyland_source = skyland_file.read_text(encoding="utf-8")
+    # The previous fixed Samsung model is not a fallback; the runtime must supply CSV identity.
+    skyland_source = skyland_source.replace("SM-A5560", "CSV_DEVICE_REQUIRED")
     skyland_source = skyland_source.replace(
         "            os.remove(token_save_name)",
         "            # Per-account credentials live in accounts.csv; no shared token file exists."
