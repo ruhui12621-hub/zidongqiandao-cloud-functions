@@ -4,7 +4,7 @@ import os
 
 import skyland
 from account_csv_schema import read_account_rows
-from device_request_context import account_device_context
+from device_request_context import platform_user_agent_context
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 csv_config_path = os.path.join(ROOT, "code", "accounts.csv")
@@ -66,7 +66,7 @@ def load_accounts():
 
 def start(account):
     try:
-        with account_device_context(account):
+        with platform_user_agent_context(skyland, account):
             cred = skyland.get_cred_by_token(account["token"])
             success, messages = skyland.do_sign(cred, enabled_games=account["games"])
         for message in messages or []:
