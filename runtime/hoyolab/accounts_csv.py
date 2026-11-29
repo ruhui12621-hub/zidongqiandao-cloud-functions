@@ -3,7 +3,7 @@ import os
 
 import config
 import main
-from account_csv_schema import read_account_rows
+from account_csv_schema import read_account_rows, validate_device_identity
 from device_request_context import account_device_context
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
