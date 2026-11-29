@@ -11,6 +11,28 @@ FIELDS = (
 )
 
 
+def validate_device_identity(row, platform, line_number=None):
+    required = ("device_manufacturer", "device_model", "android_version")
+    missing = [key for key in required if not str(row.get(key) or "").strip()]
+    if missing:
+        where = " 第 %s 行" % line_number if line_number is not None else ""
+        labels = {
+            "device_manufacturer": "device_manufacturer（手机厂商）",
+            "device_model": "device_model（手机型号）",
+            "android_version": "android_version（Android 版本）",
+        }
+        raise ValueError("%s accounts.csv%s 缺少必需的设备字段：%s；拒绝发送签到请求。"
+                         % (platform, where, "、".join(labels[key] for key in missing)))
+    model = str(row["device_model"]).strip()
+    manufacturer = str(row["device_manufacturer"]).strip()
+    android = str(row["android_version"]).strip()
+    if len(model) > 128 or len(manufacturer) > 64 or len(android) > 16:
+        raise ValueError("%s accounts.csv 设备字段长度无效；拒绝发送签到请求。" % platform)
+    if any(ch in model + manufacturer + android for ch in "\r\n"):
+        raise ValueError("%s accounts.csv 设备字段包含非法换行；拒绝发送签到请求。" % platform)
+    return {"device_manufacturer": manufacturer, "device_model": model, "android_version": android}
+
+
 def read_account_rows(path, expected_platform):
     if not os.path.isfile(path):
         raise FileNotFoundError("缺少必需的 accounts.csv；云函数只支持 CSV 账号")
