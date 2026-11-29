@@ -192,6 +192,36 @@ class SklandMultiAccountRunnerTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertIn("未选择任何签到游戏", output.getvalue())
 
+    def test_failed_account_does_not_prevent_later_account(self):
+        self.write_rows([
+            self.row("a", "token-a", "Pixel 9", "arknights"),
+            self.row("b", "token-b", "Pixel 10", "endfield"),
+        ])
+        original = self.skyland.do_sign
+
+        def fail_first(cred, enabled_games=None):
+            if cred["token"] == "token-a":
+                raise RuntimeError("account-a simulated failure")
+            return original(cred, enabled_games)
+
+        self.skyland.do_sign = fail_first
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.entry.handler()
+        sign_calls = [call for call in self.calls if call[0] == "sign"]
+        self.assertEqual([call[1] for call in sign_calls], ["token-a", "token-b"])
+        self.assertIn("account_id=b", output.getvalue())
+
+    def test_skipped_accounts_do_not_mask_all_executed_accounts_failing(self):
+        self.write_rows([
+            self.row("skip", "token-skip", "Pixel 8", ""),
+            self.row("fail", "token-fail", "Pixel 9", "arknights"),
+        ])
+        self.skyland.do_sign = lambda cred, enabled_games=None: (False, ["签到失败"])
+        with self.assertRaisesRegex(RuntimeError, "所有实际执行"):
+            self.entry.handler()
+        self.assertEqual([call[1] for call in self.calls if call[0] == "sign"], ["token-fail"])
+
     def test_false_success_from_platform_is_reported_as_failure(self):
         self.skyland.do_sign = lambda cred, enabled_games=None: (True, ["角色签到失败了"])
         result = self.entry.start({
