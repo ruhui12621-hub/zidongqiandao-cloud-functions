@@ -30,6 +30,8 @@ def _read_csv_accounts():
         if not row["account_id"] or row["account_id"] in ids:
             raise ValueError("森空岛 accounts.csv 第 %d 行账号 ID 为空或重复" % line)
         active = _enabled(row["enabled"])
+        if active:
+            validate_device_identity(row, "森空岛", line)
         if (active and not token) or any(ch.isspace() for ch in token):
             raise ValueError("森空岛 accounts.csv 第 %d 行启用账号 Token 无效" % line)
         if not set(games).issubset(SUPPORTED_GAMES):
