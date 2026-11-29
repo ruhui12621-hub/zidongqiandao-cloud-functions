@@ -3,6 +3,8 @@ import csv
 import os
 import re
 
+from checkin_logging import emit_account_result, emit_run_summary
+
 GAME_CATALOG = {
     "genshin": ("原神", "Genshin Impact", "genshin"),
     "honkai2": ("崩坏学园2", "崩坏2", "Honkai 2", "Honkai Impact 2"),
@@ -105,7 +107,43 @@ def format_checkin_result_logs(message, account_games=None):
 
 
 def emit_checkin_result_logs(message, csv_path=None):
-    """Emit normalized records to stdout; FunctionGraph forwards them to LTS."""
-    account_games = load_account_games(csv_path)
-    for line in format_checkin_result_logs(message, account_games):
-        print(line, flush=True)
+    """Emit lossless account result blocks and a truthful run summary."""
+    blocks = []
+    account = None
+    raw_lines = []
+    status = "unknown"
+
+    def flush():
+        if account is not None:
+            emit_account_result("HoYoLAB", account, "\\n".join(raw_lines), status)
+            blocks.append(status)
+
+    for raw_line in str(message or "").splitlines():
+        context = CONTEXT_RE.search(raw_line)
+        if context:
+            flush()
+            user_match = re.search(r"\\[user_id=([^\\]]*)\\]", raw_line)
+            name_match = re.search(r"\\[name=([^\\]]*)\\]", raw_line)
+            account = {
+                "account_id": context.group(1).strip(),
+                "platformUserId": user_match.group(1) if user_match else "",
+                "name": name_match.group(1) if name_match else context.group(1).strip(),
+            }
+            raw_lines = []
+            status = "unknown"
+            continue
+        if FINISH_RE.search(raw_line):
+            status_match = re.search(r"\\[status=([^\\]]+)\\]", raw_line)
+            code = status_match.group(1) if status_match else "unknown"
+            status = {"0": "success", "1": "failed", "2": "failed", "3": "challenge", "skipped": "skipped"}.get(code, "unknown")
+            flush()
+            account = None
+            raw_lines = []
+            status = "unknown"
+            continue
+        if account is not None:
+            raw_lines.append(raw_line)
+
+    flush()
+    emit_run_summary("HoYoLAB", len(blocks), blocks.count("success"), blocks.count("failed"),
+                     blocks.count("skipped"), blocks.count("challenge"))
