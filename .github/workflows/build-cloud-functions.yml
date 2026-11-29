@@ -211,40 +211,22 @@ jobs:
 
       - name: Verify packages
         run: |
+          set -euo pipefail
           unzip -l hoyolab.zip | head -40
           unzip -l skland.zip | head -40
           test -s hoyolab.zip
           unzip -Z1 hoyolab.zip | grep -Fx 'hoyolab_result_logs.py'
+          unzip -Z1 hoyolab.zip | grep -Fx 'account_csv_schema.py'
+          unzip -Z1 hoyolab.zip | grep -Fx 'device_request_context.py'
           unzip -p hoyolab.zip index.py | grep -q 'from hoyolab_result_logs import emit_checkin_result_logs'
-          if unzip -Z1 hoyolab.zip | grep -E '(^|/)(main_multi\.py|config\.yaml|config\.yaml\.example)$'; then
+          if unzip -Z1 hoyolab.zip | grep -E '(^|/)(main_multi\\.py|config\\.yaml|config\\.yaml\\.example)$'; then
             echo 'Legacy HoYoLAB YAML files detected in package'
             exit 1
           fi
           test -s skland.zip
           unzip -Z1 skland.zip | grep -Fx 'account_csv_schema.py'
           unzip -Z1 skland.zip | grep -Fx 'device_request_context.py'
-          if unzip -Z1 skland.zip | grep -E '(^|/)(INPUT_HYPERGRYPH_ACCOUNTS\\.json|INPUT_HYPERGRYPH_TOKEN\\.txt|TOKEN\\.txt)
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: cloud-function-packages
-          path: |
-            hoyolab.zip
-            skland.zip
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish versioned release assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: cloud-functions-${{ github.run_number }}-${{ github.sha }}
-          name: Cloud functions build ${{ github.run_number }}
-          generate_release_notes: true
-          files: |
-            hoyolab.zip
-            skland.zip
-; then
+          if unzip -Z1 skland.zip | grep -E '(^|/)(INPUT_HYPERGRYPH_ACCOUNTS\\.json|INPUT_HYPERGRYPH_TOKEN\\.txt|TOKEN\\.txt)$'; then
             echo 'Legacy Skland account files detected in package'
             exit 1
           fi
