@@ -220,6 +220,7 @@ jobs:
           grep -q 'web_activity.*enable.*False' dist/hoyolab/accounts_csv.py
           grep -q '没有找到所选游戏的可签到角色' dist/skland/skyland.py
           grep -q '获取森空岛绑定角色失败' dist/skland/skyland.py
+          grep -q '终末地角色 %s 签到失败' dist/skland/skyland.py
           if grep -R -n 'Unspecified Device' dist/hoyolab/setting.py dist/hoyolab/config.py dist/hoyolab/mihoyobbs.py 2>/dev/null; then
             echo 'Default HoYoLAB Android device placeholder remains in a game client'
             exit 1
