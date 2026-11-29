@@ -186,9 +186,11 @@ jobs:
           printf 'account_id,platform,server,name,user_id,credential,stuid,stoken,mid,games,enabled,remark,device_manufacturer,device_model,device_code,android_version,android_sdk,device_fingerprint,app_install_id\r\n' > dist/hoyolab/config/accounts.csv
           printf 'account_id,platform,server,name,user_id,credential,stuid,stoken,mid,games,enabled,remark,device_manufacturer,device_model,device_code,android_version,android_sdk,device_fingerprint,app_install_id\r\n' > dist/skland/code/accounts.csv
           rm -f dist/skland/code/INPUT_HYPERGRYPH_ACCOUNTS.json dist/skland/code/INPUT_HYPERGRYPH_TOKEN.txt dist/skland/TOKEN.txt
-          python -m py_compile dist/hoyolab/accounts_csv.py dist/hoyolab/index.py dist/skland/skland_entry.py
+          python -m py_compile dist/hoyolab/accounts_csv.py dist/hoyolab/index.py dist/hoyolab/hoyolab_result_logs.py dist/skland/skland_entry.py
           if grep -R -n -E 'import yaml|yaml\\.(load|dump)|config\\.yaml|main_multi' dist/hoyolab --include='*.py'; then echo 'Legacy HoYoLAB YAML code detected'; exit 1; fi
           if find dist/hoyolab -type f -iname '*config*.yaml' | grep -q .; then echo 'Legacy HoYoLAB YAML config file detected'; exit 1; fi
+          test -s dist/hoyolab/hoyolab_result_logs.py
+          grep -q 'from hoyolab_result_logs import emit_checkin_result_logs' dist/hoyolab/index.py
           (cd dist/hoyolab && zip -9 -qr "$GITHUB_WORKSPACE/hoyolab.zip" .)
           (cd dist/skland && zip -9 -qr "$GITHUB_WORKSPACE/skland.zip" .)
 
