@@ -11,6 +11,101 @@ from contextlib import redirect_stdout
 from account_csv_schema import FIELDS
 
 
+class HoYoLABMultiAccountRunnerTests(unittest.TestCase):
+    def setUp(self):
+        import copy
+        self.old_modules = {name: sys.modules.get(name) for name in ("config", "main", "accounts_csv")}
+        self.old_path = list(sys.path)
+        self.base = {
+            "enable": True,
+            "account": {"cookie": "", "stuid": "", "stoken": "", "mid": ""},
+            "games": {
+                "cn": {"enable": False, "genshin": {"checkin": False}, "zzz": {"checkin": False}},
+                "os": {"enable": False, "cookie": "", "genshin": {"checkin": False}, "zzz": {"checkin": False}},
+            },
+            "cloud_games": {"cn": {"enable": True}, "os": {"enable": True}},
+            "mihoyobbs": {"enable": True},
+            "web_activity": {"enable": True},
+        }
+        config = types.ModuleType("config")
+        config.config = copy.deepcopy(self.base)
+        config.serverless = False
+        config.load_config = lambda: None
+        config.copy_config = lambda: copy.deepcopy(self.base)
+        main = types.ModuleType("main")
+        self.seen = []
+
+        def run_main():
+            current = copy.deepcopy(config.config)
+            self.seen.append(current)
+            if current["account"]["cookie"] == "cookie-a":
+                raise RuntimeError("simulated account-a failure")
+            return 0, "account-b success"
+
+        main.main = run_main
+        sys.modules["config"] = config
+        sys.modules["main"] = main
+        sys.modules.pop("accounts_csv", None)
+        hoyolab_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "runtime", "hoyolab"))
+        sys.path.insert(0, hoyolab_path)
+        import accounts_csv
+        self.runner = importlib.reload(accounts_csv)
+        self.temp = tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", delete=False)
+        self.addCleanup(lambda: os.path.exists(self.temp.name) and os.unlink(self.temp.name))
+        self.runner.CSV_PATH = self.temp.name
+
+    def tearDown(self):
+        sys.path[:] = self.old_path
+        for name, module in self.old_modules.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+
+    def write_rows(self):
+        writer = csv.DictWriter(self.temp, fieldnames=FIELDS)
+        writer.writeheader()
+        rows = [
+            {
+                "account_id": "account-a", "platform": "hoyolab", "server": "cn",
+                "name": "A", "user_id": "uid-a", "credential": "cookie-a",
+                "stuid": "stuid-a", "stoken": "stoken-a", "mid": "mid-a",
+                "games": "genshin", "enabled": "true",
+                "device_manufacturer": "Google", "device_model": "Pixel 9", "android_version": "15",
+            },
+            {
+                "account_id": "account-b", "platform": "hoyolab", "server": "os",
+                "name": "B", "user_id": "uid-b", "credential": "cookie-b",
+                "games": "zzz", "enabled": "true",
+                "device_manufacturer": "Samsung", "device_model": "SM-S9380", "android_version": "16",
+            },
+        ]
+        writer.writerows([{field: row.get(field, "") for field in FIELDS} for row in rows])
+        self.temp.flush()
+
+    def test_two_accounts_are_isolated_and_failure_does_not_stop_next_account(self):
+        self.write_rows()
+        status, message = self.runner.run_accounts()
+        self.assertEqual(len(self.seen), 2)
+        self.assertEqual(status, 2)
+        first, second = self.seen
+        self.assertEqual(first["account"]["cookie"], "cookie-a")
+        self.assertTrue(first["games"]["cn"]["enable"])
+        self.assertTrue(first["games"]["cn"]["genshin"]["checkin"])
+        self.assertFalse(first["games"]["os"]["enable"])
+        self.assertFalse(first["mihoyobbs"]["enable"])
+        self.assertFalse(first["web_activity"]["enable"])
+        self.assertEqual(first["device"]["model"], "Pixel 9")
+        self.assertFalse(second["games"]["cn"]["enable"])
+        self.assertTrue(second["games"]["os"]["enable"])
+        self.assertEqual(second["games"]["os"]["cookie"], "cookie-b")
+        self.assertTrue(second["games"]["os"]["zzz"]["checkin"])
+        self.assertFalse(second["games"]["os"]["genshin"]["checkin"])
+        self.assertEqual(second["device"]["model"], "SM-S9380")
+        self.assertIn("account-b success", message)
+        self.assertIn("account-a", message)
+
+
 class SklandMultiAccountRunnerTests(unittest.TestCase):
     def setUp(self):
         self.old_skyland = sys.modules.get("skyland")
