@@ -116,7 +116,7 @@ def run_accounts(context=None):
                     row["account_id"], row["user_id"], row["name"] or row["account_id"])
                 print(marker, flush=True)
                 message = "未选择任何签到游戏，未发送请求。"
-                results.append((row, 0, message))
+                results.append((row, "skipped", message))
                 print("[账号执行结束][account_id=%s][status=skipped] %s" % (row["account_id"], message), flush=True)
                 continue
             account_config = _make_config(base, row)
