@@ -36,6 +36,7 @@ class HoYoLABMultiAccountRunnerTests(unittest.TestCase):
         self.seen = []
 
         def run_main():
+            config.load_config()
             current = copy.deepcopy(config.config)
             self.seen.append(current)
             if current["account"]["cookie"] == "cookie-a":
