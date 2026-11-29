@@ -5,6 +5,7 @@ strings are preserved and receive a compact device suffix; explicit headers
 also expose the same metadata to APIs that accept device headers.
 """
 from contextlib import contextmanager
+import re
 import threading
 
 _state = threading.local()
@@ -113,6 +114,8 @@ def platform_user_agent_context(module, row):
         yield
         return
     marker = "Device/" + suffix
+    model = str(row.get("device_model") or "").strip()
+    android = str(row.get("android_version") or "").strip()
     snapshots = []
     for value in vars(module).values():
         if not isinstance(value, dict):
@@ -122,9 +125,17 @@ def platform_user_agent_context(module, row):
                 continue
             original = value[key]
             current = str(original or "").strip()
-            if marker not in current:
+            updated = current
+            if android:
+                updated = re.sub(r"Android\\s+[0-9.]+", "Android " + android, updated, count=1)
+            model_pattern = r"(Android\\s+[0-9.]+;\\s*)([^;]+?)(\\s+Build/)"
+            updated, count = re.subn(model_pattern, lambda match: match.group(1) + model + match.group(3),
+                                     updated, count=1) if model else (updated, 0)
+            if count == 0 and marker not in updated:
+                updated = (updated + " " if updated else "") + marker
+            if updated != current:
                 snapshots.append((value, key, original))
-                value[key] = (current + " " if current else "") + marker
+                value[key] = updated
     try:
         yield
     finally:
