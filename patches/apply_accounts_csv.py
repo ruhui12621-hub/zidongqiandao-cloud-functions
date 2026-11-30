@@ -140,7 +140,7 @@ def patch_skland():
             if isinstance(node, ast.ImportFrom) and node.module == "__future__":
                 insert_after = max(insert_after, node.end_lineno)
         lines = skyland_source.splitlines(keepends=True)
-        lines.insert(insert_after, "from checkin_logging import message_indicates_failure\\n")
+        lines.insert(insert_after, "from checkin_logging import message_indicates_failure\n")
         skyland_source = "".join(lines)
     # The previous fixed Samsung model is not a fallback; the runtime must supply CSV identity.
     skyland_source = skyland_source.replace("SM-A5560", "CSV_DEVICE_REQUIRED")
