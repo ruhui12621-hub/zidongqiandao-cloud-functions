@@ -1,20 +1,22 @@
-import hashlib
 import logging
 import os
+import time
 
 import skyland
 from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
 from device_request_context import platform_user_agent_context
-from checkin_logging import emit_account_result, emit_run_summary
+from checkin_logging import (
+    emit_account_result, emit_run_start, emit_run_summary,
+    message_status, message_indicates_failure,
+)
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 csv_config_path = os.path.join(ROOT, "code", "accounts.csv")
 SUPPORTED_GAMES = {"arknights", "endfield"}
-logging.getLogger().setLevel(logging.INFO)
-
-
-def _stable_id(token):
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+GAME_ALIASES = {
+    "arknights": ("明日方舟", "Arknights"),
+    "endfield": ("终末地", "Endfield"),
+}
 
 
 def _read_csv_accounts():
@@ -42,7 +44,8 @@ def _read_csv_accounts():
             user_ids.add(row["user_id"])
         accounts.append({
             "account_id": row["account_id"],
-            "platformUserId": row["user_id"] or _stable_id(token),
+            # Never derive a display/platform user ID from the secret Token.
+            "platformUserId": row["user_id"],
             "name": row["name"], "token": token, "games": games,
             "enabled": active,
             "device_manufacturer": row["device_manufacturer"],
@@ -57,51 +60,95 @@ def _read_csv_accounts():
 
 
 def load_accounts():
-    if not os.path.isfile(csv_config_path):
-        raise FileNotFoundError("缺少必需的 code/accounts.csv；森空岛函数仅支持 CSV 账号配置")
     return _read_csv_accounts()
 
+
+def _game_results(messages, selected_games, account_status):
+    grouped = {game: [] for game in selected_games}
+    for message in messages:
+        text = str(message)
+        matches = [
+            game for game, aliases in GAME_ALIASES.items()
+            if any(alias.casefold() in text.casefold() for alias in aliases)
+        ]
+        if len(matches) == 1 and matches[0] in grouped:
+            grouped[matches[0]].append(text)
+        elif len(selected_games) == 1:
+            grouped[selected_games[0]].append(text)
+
+    results = []
+    for game in selected_games:
+        lines = grouped[game]
+        status = message_status("\\n".join(lines))
+        if status == "unknown" and len(selected_games) == 1:
+            status = account_status
+        results.append({
+            "game": game,
+            "status": status,
+            "message": " | ".join(lines) if lines else "没有找到可归属此游戏的签到日志",
+        })
+    return results
+
+
 def start(account):
+    started = time.monotonic()
     try:
         with platform_user_agent_context(skyland, account):
             cred = skyland.get_cred_by_token(account["token"])
             success, messages = skyland.do_sign(cred, enabled_games=account["games"])
         message_list = [str(item) for item in (messages or [])]
-        failed_messages = [item for item in message_list if "签到失败了" in item or "签到失败" in item]
-        if not success or not message_list or failed_messages:
-            detail = "；".join(failed_messages) if failed_messages else (
-                "没有找到所选游戏的可签到角色" if not message_list else "平台返回执行失败"
-            )
-            raise RuntimeError(detail)
-        return True, "\n".join(message_list)
+        combined = "\\n".join(message_list)
+        if any(marker in combined.casefold() for marker in ("需要验证", "验证码", "captcha", "challenge")):
+            status = "challenge"
+        elif not success or not message_list or message_indicates_failure(combined):
+            status = "failed"
+        else:
+            status = "success"
+        if not message_list:
+            message_list = ["平台未返回签到详情"]
+        results = _game_results(message_list, account["games"], status)
+        return status, "\\n".join(message_list), results, int((time.monotonic() - started) * 1000)
     except Exception as exc:
-        logging.exception("森空岛账号 %s 执行失败", account.get("account_id", ""))
-        return False, "签到失败：" + str(exc)
+        logging.exception("森空岛账号 %s 执行异常", account.get("account_id", ""))
+        message = "签到失败：%s: %s" % (type(exc).__name__, exc)
+        results = _game_results([message], account["games"], "failed")
+        return "failed", message, results, int((time.monotonic() - started) * 1000)
 
 
 def handler(context=None):
     accounts = load_accounts()
-    active = [account for account in accounts if account.get("enabled", True)]
-    if not active:
-        emit_run_summary("森空岛", 0, 0, 0, 0)
-        return
+    active = [account for account in accounts if account["enabled"]]
+    disabled = len(accounts) - len(active)
+    emit_run_start("森空岛", len(accounts), len(active), disabled)
 
-    succeeded = failed = skipped = attempted = 0
+    succeeded = failed = skipped = challenges = unknown = attempted = 0
     for account in active:
         if not account["games"]:
             skipped += 1
-            emit_account_result("森空岛", account, "未选择任何签到游戏，未发送请求。", "skipped")
+            emit_account_result(
+                "森空岛", account, "未选择任何签到游戏，未发送请求。", "skipped"
+            )
             continue
-        attempted += 1
-        success, message = start(account)
-        if success:
-            succeeded += 1
-            result_status = "success"
-        else:
-            failed += 1
-            result_status = "failed"
-        emit_account_result("森空岛", account, message, result_status)
 
-    emit_run_summary("森空岛", len(active), succeeded, failed, skipped)
+        attempted += 1
+        status, message, game_results, duration_ms = start(account)
+        emit_account_result(
+            "森空岛", account, message, status,
+            game_results=game_results, duration_ms=duration_ms,
+        )
+        if status == "success":
+            succeeded += 1
+        elif status == "failed":
+            failed += 1
+        elif status == "challenge":
+            challenges += 1
+        else:
+            unknown += 1
+
+    emit_run_summary(
+        "森空岛", len(accounts), succeeded, failed, skipped,
+        challenge=challenges, disabled=disabled, unknown=unknown,
+        attempted=attempted,
+    )
     if attempted and failed == attempted:
         raise RuntimeError("所有实际执行的森空岛账号均签到失败")
