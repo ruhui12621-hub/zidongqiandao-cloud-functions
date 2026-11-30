@@ -28,8 +28,18 @@ def validate_device_identity(row, platform, line_number=None):
     android = str(row["android_version"]).strip()
     if len(model) > 128 or len(manufacturer) > 64 or len(android) > 16:
         raise ValueError("%s accounts.csv 设备字段长度无效；拒绝发送签到请求。" % platform)
-    if any(ch in model + manufacturer + android for ch in "\r\n"):
-        raise ValueError("%s accounts.csv 设备字段包含非法换行；拒绝发送签到请求。" % platform)
+    optional_limits = {
+        "device_code": 64,
+        "android_sdk": 8,
+        "device_fingerprint": 256,
+        "app_install_id": 128,
+    }
+    for key, limit in optional_limits.items():
+        value = str(row.get(key) or "").strip()
+        if len(value) > limit or any(ord(ch) < 32 for ch in value):
+            raise ValueError("%s accounts.csv 设备字段 %s 长度或字符无效；拒绝发送签到请求。" % (platform, key))
+    if any(ord(ch) < 32 for ch in model + manufacturer + android):
+        raise ValueError("%s accounts.csv 设备字段包含非法控制字符；拒绝发送签到请求。" % platform)
     return {"device_manufacturer": manufacturer, "device_model": model, "android_version": android}
 
 
@@ -75,6 +85,8 @@ def read_account_rows(path, expected_platform):
             row = {key: str(raw.get(key) or "").strip() for key in FIELDS}
             if not any(row.values()):
                 continue
+            if len(row["account_id"]) > 128 or any(ord(ch) < 32 for ch in row["account_id"]):
+                raise ValueError("accounts.csv 第 %d 行 account_id 长度或字符无效" % line)
             if row["platform"] != expected_platform:
                 raise ValueError("accounts.csv 第 %d 行平台不属于当前函数" % line)
             if any("\n" in value or "\r" in value for value in row.values()):
