@@ -7,7 +7,7 @@ from account_csv_schema import read_account_rows, validate_device_identity, pars
 from device_request_context import platform_user_agent_context
 from checkin_logging import (
     emit_account_result, emit_run_start, emit_run_summary,
-    message_status, message_indicates_failure,
+    message_status, message_indicates_failure, redact_sensitive_text,
 )
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -109,8 +109,10 @@ def start(account):
         results = _game_results(message_list, account["games"], status)
         return status, "\n".join(message_list), results, int((time.monotonic() - started) * 1000)
     except Exception as exc:
-        logging.exception("森空岛账号 %s 执行异常", account.get("account_id", ""))
-        message = "签到失败：%s: %s" % (type(exc).__name__, exc)
+        error_detail = "%s: %s" % (type(exc).__name__, exc)
+        logging.error("森空岛账号 %s 执行失败：%s", account.get("account_id", ""),
+                      redact_sensitive_text(error_detail, [account.get("token")]))
+        message = "签到失败：" + error_detail
         results = _game_results([message], account["games"], "failed")
         return "failed", message, results, int((time.monotonic() - started) * 1000)
 
