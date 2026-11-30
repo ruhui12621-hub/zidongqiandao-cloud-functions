@@ -212,10 +212,6 @@ def emit_checkin_result_logs(message, csv_path=None):
         emit_account_result("HoYoLAB", account, raw_result, account_status, game_results=game_results)
         counts[account_status if account_status in counts else "unknown"] += 1
 
-    for account_id, info in metadata.items():
-        if not info["enabled"]:
-            counts["skipped"] += 1
-
     if metadata_error:
         print("[日志诊断][平台=HoYoLAB] 无法读取账号 CSV 元数据：%s" % metadata_error, flush=True)
     if not account_blocks and message:
