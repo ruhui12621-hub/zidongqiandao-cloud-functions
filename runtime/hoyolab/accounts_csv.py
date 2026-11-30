@@ -6,7 +6,7 @@ import config
 import main
 from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
 from device_request_context import account_device_context
-from checkin_logging import format_account_context, format_account_finish
+from checkin_logging import format_account_context, format_account_finish, emit_run_start
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CSV_PATH = os.path.join(ROOT, "config", "accounts.csv")
@@ -102,6 +102,7 @@ def _make_config(base, row):
 def run_accounts(context=None):
     rows = load_accounts()
     active = [row for row in rows if row["active"]]
+    emit_run_start("HoYoLAB", len(rows), len(active), len(rows) - len(active))
     if not active:
         return 0, "没有启用的 HoYoLAB 账号，未发送任何请求。"
 
