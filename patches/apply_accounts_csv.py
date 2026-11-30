@@ -76,6 +76,7 @@ def patch_hoyolab():
 import config
 import push
 from hoyolab_result_logs import emit_checkin_result_logs
+from checkin_logging import redact_sensitive_text
 
 
 def main_handler(event: dict, context: dict):
@@ -85,9 +86,8 @@ def main_handler(event: dict, context: dict):
     except Exception as exc:
         status_code = 1
         push_message = "CSV 账号配置或执行失败：%s: %s" % (type(exc).__name__, exc)
-        print(push_message, flush=True)
     emit_checkin_result_logs(push_message)
-    push.push(status_code, push_message)
+    push.push(status_code, redact_sensitive_text(push_message))
     print("HoYoLAB CSV 云函数执行完毕！", flush=True)
     return 0
 ''', encoding="utf-8")
