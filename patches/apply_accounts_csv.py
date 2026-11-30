@@ -75,7 +75,7 @@ def patch_hoyolab():
     target.write_text('''import accounts_csv
 import config
 import push
-from hoyolab_result_logs import emit_checkin_result_logs
+from hoyolab_result_logs import emit_checkin_result_logs, load_account_metadata
 from checkin_logging import redact_sensitive_text
 
 
@@ -87,7 +87,14 @@ def main_handler(event: dict, context: dict):
         status_code = 1
         push_message = "CSV 账号配置或执行失败：%s: %s" % (type(exc).__name__, exc)
     emit_checkin_result_logs(push_message)
-    push.push(status_code, redact_sensitive_text(push_message))
+    try:
+        metadata = load_account_metadata()
+        secrets = [value for account in metadata.values()
+                   for value in (account.get("credential"), account.get("stoken"), account.get("cookie"))
+                   if value]
+    except Exception:
+        secrets = []
+    push.push(status_code, redact_sensitive_text(push_message, secrets))
     print("HoYoLAB CSV 云函数执行完毕！", flush=True)
     return 0
 ''', encoding="utf-8")
