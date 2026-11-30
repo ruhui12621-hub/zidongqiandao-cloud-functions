@@ -55,7 +55,7 @@ class SharedAccountSchemaTests(unittest.TestCase):
                 "device_manufacturer": "Google",
                 "device_model": "Pixel 9",
                 "android_version": "15",
-                "device_code": "code\\nInjected: yes",
+                "device_code": "code\nInjected: yes",
             }, "HoYoLAB")
 
     def test_enabled_value_is_strict_and_never_silently_disables(self):
@@ -167,7 +167,7 @@ class DeviceRequestContextTests(unittest.TestCase):
         marker = format_account_context({
             "account_id": "id]inject",
             "user_id": "u-1",
-            "name": "A]\\n[账号结果]",
+            "name": "A]\n[账号结果]",
         })
         self.assertNotIn("\n", marker)
         self.assertNotIn("][账号结果]", marker)
