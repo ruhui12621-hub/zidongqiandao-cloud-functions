@@ -52,6 +52,10 @@ def load_account_metadata(csv_path=None):
             "enabled": parse_enabled(row["enabled"], "HoYoLAB", line),
             "name": row["name"],
             "user_id": row["user_id"],
+            # Kept only in memory so the shared logger can redact exact secrets.
+            "credential": row["credential"],
+            "stoken": row["stoken"],
+            "cookie": row["credential"],
         }
     return result
 
@@ -171,6 +175,9 @@ def emit_checkin_result_logs(message, csv_path=None):
                 "account_id": account_id,
                 "platformUserId": user_match.group(1) if user_match else metadata.get(account_id, {}).get("user_id", ""),
                 "name": name_match.group(1) if name_match else metadata.get(account_id, {}).get("name", account_id),
+                "credential": metadata.get(account_id, {}).get("credential", ""),
+                "stoken": metadata.get(account_id, {}).get("stoken", ""),
+                "cookie": metadata.get(account_id, {}).get("cookie", ""),
             }
             raw_lines = []
             status = "unknown"
