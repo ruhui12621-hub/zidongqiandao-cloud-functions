@@ -212,6 +212,7 @@ def emit_checkin_result_logs(message, csv_path=None):
 
     counts = {"success": 0, "failed": 0, "skipped": 0, "challenge": 0, "unknown": 0}
     total_duration_ms = 0
+    duration_count = 0
     for account, raw_result, account_status, duration_ms in account_blocks:
         account_id = account["account_id"]
         selected = metadata.get(account_id, {}).get("games", set())
@@ -230,6 +231,7 @@ def emit_checkin_result_logs(message, csv_path=None):
         )
         if duration_ms is not None:
             total_duration_ms += duration_ms
+            duration_count += 1
         counts[account_status if account_status in counts else "unknown"] += 1
 
     if metadata_error:
@@ -242,5 +244,5 @@ def emit_checkin_result_logs(message, csv_path=None):
         counts["success"], counts["failed"], counts["skipped"],
         challenge=counts["challenge"], disabled=disabled,
         unknown=counts["unknown"], attempted=sum(counts[key] for key in ("success", "failed", "challenge", "unknown")),
-        duration_ms=total_duration_ms,
+        duration_ms=total_duration_ms if duration_count else None,
     )
