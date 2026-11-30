@@ -12,6 +12,8 @@ from account_csv_schema import validate_device_identity
 
 _state = threading.local()
 _patched = False
+_patch_lock = threading.Lock()
+_platform_header_lock = threading.RLock()
 
 
 def _device_suffix(device):
@@ -73,31 +75,32 @@ def _decorate(headers):
 
 def _install_request_hooks():
     global _patched
-    if _patched:
-        return
-    _patched = True
-    try:
-        import requests
-        original = requests.Session.request
+    with _patch_lock:
+        if _patched:
+            return
+        try:
+            import requests
+            original = requests.Session.request
 
-        def requests_request(self, method, url, **kwargs):
-            kwargs["headers"] = _decorate(kwargs.get("headers") or self.headers)
-            return original(self, method, url, **kwargs)
+            def requests_request(self, method, url, **kwargs):
+                kwargs["headers"] = _decorate(kwargs.get("headers") or self.headers)
+                return original(self, method, url, **kwargs)
 
-        requests.Session.request = requests_request
-    except ImportError:
-        pass
-    try:
-        import httpx
-        original_httpx = httpx.Client.request
+            requests.Session.request = requests_request
+        except ImportError:
+            pass
+        try:
+            import httpx
+            original_httpx = httpx.Client.request
 
-        def httpx_request(self, method, url, **kwargs):
-            kwargs["headers"] = _decorate(kwargs.get("headers") or self.headers)
-            return original_httpx(self, method, url, **kwargs)
+            def httpx_request(self, method, url, **kwargs):
+                kwargs["headers"] = _decorate(kwargs.get("headers") or self.headers)
+                return original_httpx(self, method, url, **kwargs)
 
-        httpx.Client.request = httpx_request
-    except ImportError:
-        pass
+            httpx.Client.request = httpx_request
+        except ImportError:
+            pass
+        _patched = True
 
 
 @contextmanager
@@ -118,33 +121,40 @@ def account_device_context(row):
 
 @contextmanager
 def platform_user_agent_context(module, row):
-    """Set a CSV-sourced device identity before a platform signs/builds requests."""
+    """Set a CSV-sourced device identity and always restore global platform headers.
+
+    The platform client stores User-Agent dictionaries globally, so serialize
+    this context even though account execution is currently sequential. This
+    prevents a future threaded runner from mixing two accounts' identities.
+    """
     identity = validate_device_identity(row, "当前平台")
     device = {**identity, "device_code": str(row.get("device_code") or "").strip()}
     marker = "Device/" + _device_suffix(device)
-    snapshots = []
-    matched_user_agent = False
-    for value in vars(module).values():
-        if not isinstance(value, dict):
-            continue
-        for key in list(value.keys()):
-            if str(key).lower() != "user-agent":
-                continue
-            matched_user_agent = True
-            original = value[key]
-            current = str(original or "").strip()
-            updated = _rewrite_android_user_agent(current, device)
-            if identity["device_model"] not in updated:
-                updated = (updated + " " if updated else "") + marker
-            if identity["device_model"] not in updated:
-                raise RuntimeError("CSV 手机型号未能写入平台 User-Agent；已拒绝发送签到请求")
-            if updated != current:
-                snapshots.append((value, key, original))
-                value[key] = updated
-    if not matched_user_agent:
-        raise RuntimeError("平台没有可更新的 User-Agent；已拒绝发送签到请求")
-    try:
-        yield
-    finally:
-        for headers, key, original in reversed(snapshots):
-            headers[key] = original
+
+    with _platform_header_lock:
+        snapshots = []
+        try:
+            matched_user_agent = False
+            for value in vars(module).values():
+                if not isinstance(value, dict):
+                    continue
+                for key in list(value.keys()):
+                    if str(key).lower() != "user-agent":
+                        continue
+                    matched_user_agent = True
+                    original = value[key]
+                    current = str(original or "").strip()
+                    updated = _rewrite_android_user_agent(current, device)
+                    if identity["device_model"] not in updated:
+                        updated = (updated + " " if updated else "") + marker
+                    if identity["device_model"] not in updated:
+                        raise RuntimeError("CSV 手机型号未能写入平台 User-Agent；已拒绝发送签到请求")
+                    if updated != current:
+                        snapshots.append((value, key, original))
+                        value[key] = updated
+            if not matched_user_agent:
+                raise RuntimeError("平台没有可更新的 User-Agent；已拒绝发送签到请求")
+            yield
+        finally:
+            for headers, key, original in reversed(snapshots):
+                headers[key] = original
