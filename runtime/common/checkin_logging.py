@@ -11,7 +11,7 @@ STATUS_LABELS = {
 
 # Redact common credential forms without suppressing ordinary error messages.
 _SECRET_ASSIGNMENT_RE = re.compile(
-    r"(?i)(\b(?:cookie|set-cookie|stoken|access_token|refresh_token|"
+    r"(?i)(\b(?:cookie|set-cookie|token|stoken|access_token|refresh_token|"
     r"authorization|api[_-]?key|client[_-]?secret|password)\b\s*[:=]\s*)"
     r"([^\s,;]+)"
 )
@@ -26,8 +26,8 @@ def _field(value):
 
 def redact_sensitive_text(value):
     text = "" if value is None else str(value)
-    text = _SECRET_ASSIGNMENT_RE.sub(r"\1[REDACTED]", text)
-    return _BEARER_RE.sub(r"\1[REDACTED]", text)
+    text = _BEARER_RE.sub(r"\1[REDACTED]", text)
+    return _SECRET_ASSIGNMENT_RE.sub(r"\1[REDACTED]", text)
 
 
 
