@@ -3,7 +3,7 @@ import os
 import time
 
 import skyland
-from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
+from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection, validate_unique_account_fields
 from device_request_context import platform_user_agent_context
 from checkin_logging import (
     emit_account_result, emit_run_start, emit_run_summary,
@@ -20,28 +20,19 @@ GAME_ALIASES = {
 
 
 def _read_csv_accounts():
-    accounts, ids, tokens, user_ids = [], set(), set(), set()
-    for line, row in enumerate(read_account_rows(csv_config_path, "skland"), start=2):
+    rows = read_account_rows(csv_config_path, "skland")
+    validate_unique_account_fields(rows, "森空岛")
+    accounts = []
+    for line, row in enumerate(rows, start=2):
         if row["server"]:
             raise ValueError("森空岛 accounts.csv 第 %d 行 server 字段必须为空" % line)
         token = row["credential"]
         games = sorted(parse_game_selection(row["games"], SUPPORTED_GAMES, "森空岛", line))
-        if not row["account_id"] or row["account_id"] in ids:
-            raise ValueError("森空岛 accounts.csv 第 %d 行账号 ID 为空或重复" % line)
         active = parse_enabled(row["enabled"], "森空岛", line)
         if active:
             validate_device_identity(row, "森空岛", line)
         if (active and not token) or any(ch.isspace() for ch in token):
             raise ValueError("森空岛 accounts.csv 第 %d 行启用账号 Token 无效" % line)
-        if token and token in tokens:
-            raise ValueError("森空岛 accounts.csv 存在重复 Token")
-        if row["user_id"] and row["user_id"] in user_ids:
-            raise ValueError("森空岛 accounts.csv 存在重复 user_id")
-        ids.add(row["account_id"])
-        if token:
-            tokens.add(token)
-        if row["user_id"]:
-            user_ids.add(row["user_id"])
         accounts.append({
             "account_id": row["account_id"],
             # Never derive a display/platform user ID from the secret Token.
