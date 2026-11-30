@@ -30,6 +30,38 @@ def redact_sensitive_text(value):
     return _BEARER_RE.sub(r"\\1[REDACTED]", text)
 
 
+
+def message_status(value):
+    """Conservatively classify a platform message without guessing unknown text."""
+    text = str(value or "").casefold()
+    if any(item in text for item in ("需要验证", "验证码", "captcha", "challenge")):
+        return "challenge"
+    if any(item in text for item in ("签到失败", "失败了", "执行异常", "请求失败",
+                                     "网络超时", "timeout", "traceback", "exception:")):
+        return "failed"
+    if any(item in text for item in ("签到成功", "已经签到", "已签到", "奖励领取成功")):
+        return "success"
+    return "unknown"
+
+
+def message_indicates_failure(value):
+    return message_status(value) == "failed"
+
+
+def format_account_context(account):
+    return "[账号上下文][account_id=%s][user_id=%s][name=%s]" % (
+        _field(account.get("account_id")),
+        _field(account.get("user_id") or account.get("platformUserId")),
+        _field(account.get("name") or account.get("account_id")),
+    )
+
+
+def format_account_finish(account, status, duration_ms=None):
+    duration = "[duration_ms=%d]" % max(0, int(duration_ms)) if isinstance(duration_ms, (int, float)) else ""
+    return "[账号执行结束][account_id=%s][status=%s]%s" % (
+        _field(account.get("account_id")), _field(status), duration
+    )
+
 def _status_label(status):
     return STATUS_LABELS.get(str(status or "unknown"), STATUS_LABELS["unknown"])
 
