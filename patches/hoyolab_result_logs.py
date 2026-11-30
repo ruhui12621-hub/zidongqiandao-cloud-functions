@@ -17,9 +17,9 @@ REWARD_MARKERS = ("今天获得的奖励", "今日获得的奖励", "获得的�
 SUCCESS_MARKERS = ("签到成功", "今天已经签到过", "今日已签到", "已经签到", "已完成签到")
 FAILURE_MARKERS = ("签到失败", "失败了", "执行异常", "请求失败", "网络超时")
 CHALLENGE_MARKERS = ("需要验证", "验证码", "captcha", "challenge")
-CONTEXT_RE = re.compile(r"\\[账号上下文\\]\\[account_id=([^\\]]+)\\]")
-FINISH_RE = re.compile(r"\\[账号执行结束\\]\\[account_id=([^\\]]+)\\]")
-GAME_LOG_RE = re.compile(r"\\[签到结果\\]\\[account_id=([^\\]]+)\\]\\[game=([^\\]]+)\\]\\s*(.*)")
+CONTEXT_RE = re.compile(r"\[账号上下文\]\[account_id=([^\]]+)\]")
+FINISH_RE = re.compile(r"\[账号执行结束\]\[account_id=([^\]]+)\]")
+GAME_LOG_RE = re.compile(r"\[签到结果\]\[account_id=([^\]]+)\]\[game=([^\]]+)\]\s*(.*)")
 
 
 def _contains_alias(line, alias):
@@ -119,7 +119,7 @@ def format_checkin_result_logs(message, account_games=None):
 
 
 def _classify_game_status(lines, selected_games, game_key, account_status):
-    text = "\\n".join(lines).casefold()
+    text = "\n".join(lines).casefold()
     if any(marker.casefold() in text for marker in CHALLENGE_MARKERS):
         return "challenge"
     if any(marker.casefold() in text for marker in FAILURE_MARKERS):
@@ -134,7 +134,7 @@ def _classify_game_status(lines, selected_games, game_key, account_status):
 
 
 def _status_from_finish(raw_line):
-    match = re.search(r"\\[status=([^\\]]+)\\]", raw_line)
+    match = re.search(r"\[status=([^\]]+)\]", raw_line)
     code = match.group(1) if match else "unknown"
     return {"0": "success", "1": "failed", "2": "failed", "3": "challenge",
             "skipped": "skipped"}.get(code, "unknown")
@@ -156,14 +156,14 @@ def emit_checkin_result_logs(message, csv_path=None):
 
     def flush():
         if account is not None:
-            account_blocks.append((dict(account), "\\n".join(raw_lines), status))
+            account_blocks.append((dict(account), "\n".join(raw_lines), status))
 
     for raw_line in str(message or "").splitlines():
         context = CONTEXT_RE.search(raw_line)
         if context:
             flush()
-            user_match = re.search(r"\\[user_id=([^\\]]*)\\]", raw_line)
-            name_match = re.search(r"\\[name=([^\\]]*)\\]", raw_line)
+            user_match = re.search(r"\[user_id=([^\]]*)\]", raw_line)
+            name_match = re.search(r"\[name=([^\]]*)\]", raw_line)
             account_id = context.group(1).strip()
             account = {
                 "account_id": account_id,
