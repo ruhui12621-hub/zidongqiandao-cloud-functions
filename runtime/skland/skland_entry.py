@@ -79,7 +79,7 @@ def _game_results(messages, selected_games, account_status):
     results = []
     for game in selected_games:
         lines = grouped[game]
-        status = message_status("\\n".join(lines))
+        status = message_status("\n".join(lines))
         if status == "unknown" and len(selected_games) == 1:
             status = account_status
         results.append({
@@ -97,7 +97,7 @@ def start(account):
             cred = skyland.get_cred_by_token(account["token"])
             success, messages = skyland.do_sign(cred, enabled_games=account["games"])
         message_list = [str(item) for item in (messages or [])]
-        combined = "\\n".join(message_list)
+        combined = "\n".join(message_list)
         if any(marker in combined.casefold() for marker in ("需要验证", "验证码", "captcha", "challenge")):
             status = "challenge"
         elif not success or not message_list or message_indicates_failure(combined):
@@ -107,7 +107,7 @@ def start(account):
         if not message_list:
             message_list = ["平台未返回签到详情"]
         results = _game_results(message_list, account["games"], status)
-        return status, "\\n".join(message_list), results, int((time.monotonic() - started) * 1000)
+        return status, "\n".join(message_list), results, int((time.monotonic() - started) * 1000)
     except Exception as exc:
         logging.exception("森空岛账号 %s 执行异常", account.get("account_id", ""))
         message = "签到失败：%s: %s" % (type(exc).__name__, exc)
