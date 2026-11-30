@@ -84,6 +84,24 @@ class HoYoLABMultiAccountRunnerTests(unittest.TestCase):
         writer.writerows([{field: row.get(field, "") for field in FIELDS} for row in rows])
         self.temp.flush()
 
+
+    def test_skipped_account_does_not_mask_all_hoyolab_attempts_failing(self):
+        self.write_rows()
+        # The first enabled account fails; the second is enabled but has no selected game.
+        rows = []
+        with open(self.temp.name, "r", encoding="utf-8", newline="") as source:
+            rows = list(csv.DictReader(source))
+        rows[1]["games"] = ""
+        with open(self.temp.name, "w", encoding="utf-8", newline="") as target:
+            writer = csv.DictWriter(target, fieldnames=FIELDS)
+            writer.writeheader()
+            writer.writerows(rows)
+
+        status, message = self.runner.run_accounts()
+        self.assertEqual(status, 1)
+        self.assertIn("未选择任何签到游戏", message)
+        self.assertEqual(len(self.seen), 1)
+
     def test_two_accounts_are_isolated_and_failure_does_not_stop_next_account(self):
         self.write_rows()
         status, message = self.runner.run_accounts()
