@@ -64,7 +64,7 @@ def _game_results(messages, selected_games, account_status):
         ]
         if len(matches) == 1 and matches[0] in grouped:
             grouped[matches[0]].append(text)
-        elif len(selected_games) == 1:
+        elif not matches and len(selected_games) == 1:
             grouped[selected_games[0]].append(text)
 
     results = []
