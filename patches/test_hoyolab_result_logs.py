@@ -103,6 +103,29 @@ class HoYoLABResultLogTests(unittest.TestCase):
         self.assertNotIn("secret-a", value)
         self.assertNotIn("secret-b", value)
 
+
+    def test_single_game_status_fallback_is_blocked_by_conflicting_raw_game(self):
+        handle = tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", delete=False)
+        self.addCleanup(lambda: os.path.exists(handle.name) and os.unlink(handle.name))
+        writer = csv.DictWriter(handle, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerow({
+            "account_id": "account-a", "platform": "hoyolab", "server": "os",
+            "name": "A", "user_id": "uid-a", "credential": "secret-a",
+            "games": "zzz", "enabled": "true",
+        })
+        handle.close()
+
+        message = """[账号上下文][account_id=account-a][user_id=uid-a][name=A]
+今天获得的奖励：原神奖励
+海外版：原神：
+[账号执行结束][account_id=account-a][status=0]"""
+        output = io.StringIO()
+        with redirect_stdout(output):
+            emit_checkin_result_logs(message, handle.name)
+        value = output.getvalue()
+        self.assertIn("[game=zzz][状态=状态未知]", value)
+
     def test_multi_game_status_is_not_guessed_from_account_aggregate(self):
         handle = tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", delete=False)
         self.addCleanup(lambda: os.path.exists(handle.name) and os.unlink(handle.name))
