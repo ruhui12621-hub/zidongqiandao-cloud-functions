@@ -108,7 +108,9 @@ def format_checkin_result_logs(message, account_games=None):
             else:
                 emitted.append((current_game, line))
 
-        candidates = selected if len(selected) == 1 else detected if len(detected) == 1 else set()
+        # Prefer an explicit game section. Use the single selected game only
+        # when the raw block contains no game identity at all.
+        candidates = detected if len(detected) == 1 else selected if not detected and len(selected) == 1 else set()
         reward_game = next(iter(candidates)) if len(candidates) == 1 else ""
         emitted = [
             (reward_game if not game and any(marker in line for marker in REWARD_MARKERS) else game, line)
