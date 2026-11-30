@@ -206,7 +206,6 @@ def patch_skland():
         except Exception as exc:
             results.append("[%s]角色%s(%s)签到失败了！原因：%s: %s" % (
                 game_name, nickname, channel, type(exc).__name__, exc))
-            logging.exception("终末地角色 %s 签到失败", nickname)
     return results''')
     # Return real per-account status, keep processing other games after one game fails.
     skyland_source = replace_top_level_function(skyland_source, "do_sign", '''def do_sign(cred_resp, enabled_games=None):
@@ -237,7 +236,6 @@ def patch_skland():
         except Exception as exc:
             success = False
             logs_out.append("[%s] 签到执行异常：%s: %s" % (app_code, type(exc).__name__, exc))
-            logging.exception("森空岛 %s 签到失败", app_code)
     return success, logs_out''')
     skyland_source = skyland_source.replace(
         "            os.remove(token_save_name)",
