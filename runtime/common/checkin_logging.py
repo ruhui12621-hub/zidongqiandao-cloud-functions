@@ -1,24 +1,84 @@
-"""Compact, lossless account-result logging shared by both cloud functions."""
+"""Shared, privacy-aware structured logging for both cloud functions."""
 import re
 
-def _field(value):
-    return re.sub(r"[\r\n\t]+", " ", str(value or "")).strip()
+STATUS_LABELS = {
+    "success": "成功",
+    "failed": "失败",
+    "skipped": "跳过",
+    "challenge": "需要验证",
+    "unknown": "状态未知",
+}
 
-def emit_account_result(platform, account, raw_result, status):
+# Redact common credential forms without suppressing ordinary error messages.
+_SECRET_ASSIGNMENT_RE = re.compile(
+    r"(?i)(\\b(?:cookie|set-cookie|stoken|access_token|refresh_token|"
+    r"authorization|api[_-]?key|client[_-]?secret|password)\\b\\s*[:=]\\s*)"
+    r"([^\\s,;]+)"
+)
+_BEARER_RE = re.compile(r"(?i)(\\bBearer\\s+)[A-Za-z0-9._~+/=-]+")
+
+
+def _field(value):
+    """Keep marker fields on one line and prevent marker-delimiter injection."""
+    value = str(value or "").replace("[", "（").replace("]", "）")
+    return re.sub(r"[\\r\\n\\t\\x00-\\x1f]+", " ", value).strip()
+
+
+def redact_sensitive_text(value):
+    text = "" if value is None else str(value)
+    text = _SECRET_ASSIGNMENT_RE.sub(r"\\1[REDACTED]", text)
+    return _BEARER_RE.sub(r"\\1[REDACTED]", text)
+
+
+def _status_label(status):
+    return STATUS_LABELS.get(str(status or "unknown"), STATUS_LABELS["unknown"])
+
+
+def emit_account_result(platform, account, raw_result, status, game_results=None, duration_ms=None):
     account_id = _field(account.get("account_id"))
     user_id = _field(account.get("platformUserId") or account.get("user_id"))
     name = _field(account.get("name"))
-    print("[账号开始][平台=%s][account_id=%s][user_id=%s][name=%s]" % (_field(platform), account_id, user_id, name), flush=True)
+    platform = _field(platform)
+    print("[账号开始][平台=%s][account_id=%s][user_id=%s][name=%s]" %
+          (platform, account_id, user_id, name), flush=True)
     print("[原始返回开始][account_id=%s]" % account_id, flush=True)
     raw = "" if raw_result is None else str(raw_result)
     if raw:
         for line in raw.splitlines():
-            print(line, flush=True)
+            print(redact_sensitive_text(line), flush=True)
     else:
         print("[空返回]", flush=True)
     print("[原始返回结束][account_id=%s]" % account_id, flush=True)
-    labels = {"success": "成功", "failed": "失败", "skipped": "跳过", "challenge": "需要验证", "unknown": "状态未知"}
-    print("[账号结果][平台=%s][account_id=%s][状态=%s]" % (_field(platform), account_id, labels.get(status, labels["unknown"])), flush=True)
 
-def emit_run_summary(platform, total, success, failed, skipped, challenge=0):
-    print("[运行汇总][平台=%s][账号总数=%d][成功=%d][失败=%d][跳过=%d][需验证=%d]" % (_field(platform), total, success, failed, skipped, challenge), flush=True)
+    for result in game_results or ():
+        game = _field(result.get("game"))
+        if not game or game == "other":
+            continue
+        message = redact_sensitive_text(result.get("message", ""))
+        game_duration = result.get("duration_ms")
+        suffix = "[耗时毫秒=%d]" % max(0, int(game_duration)) if isinstance(game_duration, (int, float)) else ""
+        print("[签到结果][account_id=%s][game=%s][状态=%s]%s %s" %
+              (account_id, game, _status_label(result.get("status")), suffix, message.strip()), flush=True)
+
+    duration_suffix = "[耗时毫秒=%d]" % max(0, int(duration_ms)) if isinstance(duration_ms, (int, float)) else ""
+    print("[账号结果][平台=%s][account_id=%s][状态=%s]%s" %
+          (platform, account_id, _status_label(status), duration_suffix), flush=True)
+
+
+def emit_run_start(platform, total, enabled, disabled):
+    print("[运行开始][平台=%s][账号总数=%d][启用=%d][禁用=%d]" %
+          (_field(platform), int(total), int(enabled), int(disabled)), flush=True)
+
+
+def emit_run_summary(platform, total, success, failed, skipped, challenge=0,
+                     disabled=0, unknown=0, attempted=None, duration_ms=None):
+    fields = (
+        "[运行汇总][平台=%s][账号总数=%d][成功=%d][失败=%d][跳过=%d]"
+        "[需验证=%d][状态未知=%d][禁用=%d]"
+    ) % (_field(platform), int(total), int(success), int(failed), int(skipped),
+         int(challenge), int(unknown), int(disabled))
+    if attempted is not None:
+        fields += "[实际执行=%d]" % int(attempted)
+    if isinstance(duration_ms, (int, float)):
+        fields += "[总耗时毫秒=%d]" % max(0, int(duration_ms))
+    print(fields, flush=True)
