@@ -3,7 +3,7 @@ import csv
 import os
 import re
 
-from checkin_logging import emit_account_result, emit_run_start, emit_run_summary
+from checkin_logging import emit_account_result, emit_run_start, emit_run_summary, redact_sensitive_text
 from account_csv_schema import read_account_rows, parse_enabled
 
 GAME_CATALOG = {
@@ -227,7 +227,7 @@ def emit_checkin_result_logs(message, csv_path=None):
     if metadata_error:
         print("[日志诊断][平台=HoYoLAB] 无法读取账号 CSV 元数据：%s" % metadata_error, flush=True)
     if not account_blocks and message:
-        print("[运行诊断][平台=HoYoLAB] %s" % str(message).strip(), flush=True)
+        print("[运行诊断][平台=HoYoLAB] %s" % redact_sensitive_text(str(message).strip()), flush=True)
 
     emit_run_summary(
         "HoYoLAB", total,
