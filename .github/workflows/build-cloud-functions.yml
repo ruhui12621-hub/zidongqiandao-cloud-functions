@@ -207,7 +207,7 @@ jobs:
             echo 'Legacy Skland JSON/token account reader detected'
             exit 1
           fi
-          if grep -n -E 'token_save_name|TOKEN\.txt|def (init_token|input_for_token|read|save|main)\\(' dist/skland/skyland.py; then
+          if grep -n -E 'token_save_name|TOKEN\.txt|def (init_token|input_for_token|read|save|main)\(' dist/skland/skyland.py; then
             echo 'Legacy Skland token-file loader detected'
             exit 1
           fi
@@ -216,13 +216,17 @@ jobs:
           grep -q 'def validate_device_identity' dist/skland/account_csv_schema.py
           grep -q 'validate_device_identity(row' dist/hoyolab/accounts_csv.py
           grep -q 'validate_device_identity(row' dist/skland/skland_entry.py
+          grep -q 'validate_unique_account_fields' dist/hoyolab/accounts_csv.py
+          grep -q 'validate_unique_account_fields' dist/skland/skland_entry.py
+          grep -q 'from checkin_logging import message_indicates_failure' dist/skland/skyland.py
+          grep -q 'def redact_sensitive_text' dist/skland/checkin_logging.py
           grep -q 'def parse_enabled' dist/hoyolab/account_csv_schema.py
           grep -q 'def parse_game_selection' dist/skland/account_csv_schema.py
           grep -q 'mihoyobbs.*enable.*False' dist/hoyolab/accounts_csv.py
           grep -q 'web_activity.*enable.*False' dist/hoyolab/accounts_csv.py
           grep -q '没有找到所选游戏的可签到角色' dist/skland/skyland.py
           grep -q '获取森空岛绑定角色失败' dist/skland/skyland.py
-          grep -q '终末地角色 %s 签到失败' dist/skland/skyland.py
+          grep -q '签到失败了！原因' dist/skland/skyland.py
           if grep -R -n 'Unspecified Device' dist/hoyolab/setting.py dist/hoyolab/config.py dist/hoyolab/mihoyobbs.py 2>/dev/null; then
             echo 'Default HoYoLAB Android device placeholder remains in a game client'
             exit 1
