@@ -1,9 +1,9 @@
-"""Shared HoYoLAB check-in log normalization for all games and accounts."""
+"""HoYoLAB account/game log normalization with lossless raw output."""
 import csv
 import os
 import re
 
-from checkin_logging import emit_account_result, emit_run_summary
+from checkin_logging import emit_account_result, emit_run_start, emit_run_summary
 
 GAME_CATALOG = {
     "genshin": ("原神", "Genshin Impact", "genshin"),
@@ -14,8 +14,12 @@ GAME_CATALOG = {
     "zzz": ("绝区零", "Zenless Zone Zero", "ZZZ"),
 }
 REWARD_MARKERS = ("今天获得的奖励", "今日获得的奖励", "获得的奖励", "领取奖励成功", "奖励领取成功")
-CONTEXT_RE = re.compile(r"\[账号上下文\]\[account_id=([^\]]+)\]")
-FINISH_RE = re.compile(r"\[账号执行结束\]\[account_id=([^\]]+)\]")
+SUCCESS_MARKERS = ("签到成功", "今天已经签到过", "今日已签到", "已经签到", "已完成签到")
+FAILURE_MARKERS = ("签到失败", "失败了", "执行异常", "请求失败", "网络超时")
+CHALLENGE_MARKERS = ("需要验证", "验证码", "captcha", "challenge")
+CONTEXT_RE = re.compile(r"\\[账号上下文\\]\\[account_id=([^\\]]+)\\]")
+FINISH_RE = re.compile(r"\\[账号执行结束\\]\\[account_id=([^\\]]+)\\]")
+GAME_LOG_RE = re.compile(r"\\[签到结果\\]\\[account_id=([^\\]]+)\\]\\[game=([^\\]]+)\\]\\s*(.*)")
 
 
 def _contains_alias(line, alias):
@@ -30,30 +34,39 @@ def _game_in_line(line):
     return max(matches)[1] if matches else ""
 
 
-def load_account_games(csv_path=None):
-    """Read selected game keys from the same accounts.csv used by the runner."""
+def load_account_metadata(csv_path=None):
+    """Read only non-secret account metadata needed to label logs and count disabled rows."""
     if csv_path is None:
         csv_path = os.path.join(os.path.dirname(__file__), "config", "accounts.csv")
     result = {}
-    try:
-        with open(csv_path, "r", encoding="utf-8-sig", newline="") as source:
-            for row in csv.DictReader(source):
-                account_id = (row.get("account_id") or "").strip()
-                games = {item.strip() for item in (row.get("games") or "").split("|") if item.strip()}
-                if account_id:
-                    result[account_id] = games
-    except (OSError, ValueError):
-        pass
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as source:
+        for row in csv.DictReader(source):
+            account_id = (row.get("account_id") or "").strip()
+            if not account_id:
+                continue
+            games = {item.strip() for item in (row.get("games") or "").split("|") if item.strip()}
+            enabled = str(row.get("enabled") or "").strip().lower() in ("1", "true")
+            result[account_id] = {
+                "games": games,
+                "enabled": enabled,
+                "name": (row.get("name") or "").strip(),
+                "user_id": (row.get("user_id") or "").strip(),
+            }
     return result
 
 
+def load_account_games(csv_path=None):
+    """Backward-compatible view of selected game keys."""
+    return {key: value["games"] for key, value in load_account_metadata(csv_path).items()}
+
+
 def format_checkin_result_logs(message, account_games=None):
-    """Normalize legacy output into stable account_id/game-key tagged log lines."""
+    """Normalize legacy text into stable account_id/game-key tagged lines."""
     account_games = account_games or {}
     blocks, account_id, lines = [], "", []
 
     def flush():
-        if lines:
+        if account_id:
             blocks.append((account_id, list(lines)))
 
     for raw in str(message or "").splitlines():
@@ -69,7 +82,8 @@ def format_checkin_result_logs(message, account_games=None):
             flush()
             account_id, lines = "", []
             continue
-        lines.append(line)
+        if account_id:
+            lines.append(line)
     flush()
 
     output = []
@@ -98,44 +112,69 @@ def format_checkin_result_logs(message, account_games=None):
         emitted.extend((reward_game, line) for line in pending_rewards)
 
         for game_key, line in emitted:
-            prefix = "[签到结果]"
-            if account_id:
-                prefix += "[account_id=%s]" % account_id
+            prefix = "[签到结果][account_id=%s]" % account_id
             prefix += "[game=%s]" % game_key if game_key else "[其他]"
             output.append("%s %s" % (prefix, line))
     return output
 
 
+def _classify_game_status(lines, selected_games, game_key, account_status):
+    text = "\\n".join(lines).casefold()
+    if any(marker.casefold() in text for marker in CHALLENGE_MARKERS):
+        return "challenge"
+    if any(marker.casefold() in text for marker in FAILURE_MARKERS):
+        return "failed"
+    if any(marker.casefold() in text for marker in SUCCESS_MARKERS + REWARD_MARKERS):
+        return "success"
+    # A platform's account result is safe to apply only when this account selected
+    # exactly one game. Never spread a multi-game aggregate status across games.
+    if len(selected_games) == 1 and game_key in selected_games:
+        return account_status
+    return "unknown"
+
+
+def _status_from_finish(raw_line):
+    match = re.search(r"\\[status=([^\\]]+)\\]", raw_line)
+    code = match.group(1) if match else "unknown"
+    return {"0": "success", "1": "failed", "2": "failed", "3": "challenge",
+            "skipped": "skipped"}.get(code, "unknown")
+
+
 def emit_checkin_result_logs(message, csv_path=None):
-    """Emit lossless account result blocks and a truthful run summary."""
-    blocks = []
+    """Emit raw account blocks plus normalized game results and one truthful summary."""
+    try:
+        metadata = load_account_metadata(csv_path)
+        metadata_error = ""
+    except (OSError, csv.Error, ValueError) as exc:
+        metadata = {}
+        metadata_error = "%s: %s" % (type(exc).__name__, exc)
+
+    account_blocks = []
     account = None
     raw_lines = []
     status = "unknown"
 
     def flush():
         if account is not None:
-            emit_account_result("HoYoLAB", account, "\n".join(raw_lines), status)
-            blocks.append(status)
+            account_blocks.append((dict(account), "\\n".join(raw_lines), status))
 
     for raw_line in str(message or "").splitlines():
         context = CONTEXT_RE.search(raw_line)
         if context:
             flush()
-            user_match = re.search(r"\[user_id=([^\]]*)\]", raw_line)
-            name_match = re.search(r"\[name=([^\]]*)\]", raw_line)
+            user_match = re.search(r"\\[user_id=([^\\]]*)\\]", raw_line)
+            name_match = re.search(r"\\[name=([^\\]]*)\\]", raw_line)
+            account_id = context.group(1).strip()
             account = {
-                "account_id": context.group(1).strip(),
-                "platformUserId": user_match.group(1) if user_match else "",
-                "name": name_match.group(1) if name_match else context.group(1).strip(),
+                "account_id": account_id,
+                "platformUserId": user_match.group(1) if user_match else metadata.get(account_id, {}).get("user_id", ""),
+                "name": name_match.group(1) if name_match else metadata.get(account_id, {}).get("name", account_id),
             }
             raw_lines = []
             status = "unknown"
             continue
         if FINISH_RE.search(raw_line):
-            status_match = re.search(r"\[status=([^\]]+)\]", raw_line)
-            code = status_match.group(1) if status_match else "unknown"
-            status = {"0": "success", "1": "failed", "2": "failed", "3": "challenge", "skipped": "skipped"}.get(code, "unknown")
+            status = _status_from_finish(raw_line)
             flush()
             account = None
             raw_lines = []
@@ -143,7 +182,48 @@ def emit_checkin_result_logs(message, csv_path=None):
             continue
         if account is not None:
             raw_lines.append(raw_line)
-
     flush()
-    emit_run_summary("HoYoLAB", len(blocks), blocks.count("success"), blocks.count("failed"),
-                     blocks.count("skipped"), blocks.count("challenge"))
+
+    total = len(metadata) if metadata else len(account_blocks)
+    disabled = sum(1 for item in metadata.values() if not item["enabled"])
+    emit_run_start("HoYoLAB", total, total - disabled, disabled)
+    normalized = format_checkin_result_logs(message, {
+        key: value["games"] for key, value in metadata.items()
+    })
+    grouped = {}
+    for line in normalized:
+        match = GAME_LOG_RE.match(line)
+        if match:
+            grouped.setdefault((match.group(1), match.group(2)), []).append(match.group(3))
+
+    counts = {"success": 0, "failed": 0, "skipped": 0, "challenge": 0, "unknown": 0}
+    for account, raw_result, account_status in account_blocks:
+        account_id = account["account_id"]
+        selected = metadata.get(account_id, {}).get("games", set())
+        game_results = []
+        for game_key in sorted(selected):
+            lines = grouped.get((account_id, game_key), [])
+            game_status = _classify_game_status(lines, selected, game_key, account_status)
+            game_results.append({
+                "game": game_key,
+                "status": game_status,
+                "message": " | ".join(lines) if lines else "没有找到可归属此游戏的签到日志",
+            })
+        emit_account_result("HoYoLAB", account, raw_result, account_status, game_results=game_results)
+        counts[account_status if account_status in counts else "unknown"] += 1
+
+    for account_id, info in metadata.items():
+        if not info["enabled"]:
+            counts["skipped"] += 1
+
+    if metadata_error:
+        print("[日志诊断][平台=HoYoLAB] 无法读取账号 CSV 元数据：%s" % metadata_error, flush=True)
+    if not account_blocks and message:
+        print("[运行诊断][平台=HoYoLAB] %s" % str(message).strip(), flush=True)
+
+    emit_run_summary(
+        "HoYoLAB", total,
+        counts["success"], counts["failed"], counts["skipped"],
+        challenge=counts["challenge"], disabled=disabled,
+        unknown=counts["unknown"], attempted=sum(counts[key] for key in ("success", "failed", "challenge", "unknown")),
+    )
