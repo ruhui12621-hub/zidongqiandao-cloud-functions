@@ -1,10 +1,12 @@
 import copy
 import os
+import time
 
 import config
 import main
 from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
 from device_request_context import account_device_context
+from checkin_logging import format_account_context, format_account_finish
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CSV_PATH = os.path.join(ROOT, "config", "accounts.csv")
@@ -101,24 +103,22 @@ def run_accounts(context=None):
     rows = load_accounts()
     active = [row for row in rows if row["active"]]
     if not active:
-        return 0, "accounts.csv 中没有启用的账号，未发送任何请求。"
+        return 0, "没有启用的 HoYoLAB 账号，未发送任何请求。"
 
     base = config.copy_config()
     original_loader = config.load_config
     original_serverless = config.serverless
     original_config = config.config
-    results, failures, captcha = [], 0, False
+    results = []
+    attempted = succeeded = failures = skipped = challenges = 0
     config.serverless = True
     try:
         for row in active:
             if not row["games_set"]:
-                marker = "[账号上下文][account_id=%s][user_id=%s][name=%s]" % (
-                    row["account_id"], row["user_id"], row["name"] or row["account_id"])
-                print(marker, flush=True)
-                message = "未选择任何签到游戏，未发送请求。"
-                results.append((row, "skipped", message))
-                print("[账号执行结束][account_id=%s][status=skipped] %s" % (row["account_id"], message), flush=True)
+                results.append((row, "skipped", "未选择任何签到游戏，未发送请求。", 0))
+                skipped += 1
                 continue
+
             account_config = _make_config(base, row)
 
             def load_current_csv_account(data=account_config):
@@ -126,40 +126,45 @@ def run_accounts(context=None):
                 return config.config
 
             config.load_config = load_current_csv_account
-            marker = "[账号上下文][account_id=%s][user_id=%s][name=%s]" % (
-                row["account_id"], row["user_id"], row["name"] or row["account_id"])
-            print(marker, flush=True)
+            started = time.monotonic()
+            attempted += 1
             try:
                 with account_device_context(row):
                     status, message = main.main()
                 if status not in (0, 1, 2, 3):
                     unknown_status = status
-                    failures += 1
                     status = 1
                     message = "签到引擎返回未知状态码，按失败处理：%r；%s" % (unknown_status, message or "")
+                if status == 0:
+                    succeeded += 1
+                    normalized_status = "0"
                 elif status in (1, 2):
                     failures += 1
-                if status == 3:
-                    captcha = True
+                    normalized_status = str(status)
+                else:
+                    challenges += 1
+                    normalized_status = "3"
                 message = message or "任务执行完成，但没有返回消息"
-                results.append((row, status, message))
             except Exception as exc:
                 failures += 1
+                normalized_status = "1"
                 message = "[签到结果][其他] 签到失败：%s: %s" % (type(exc).__name__, exc)
-                results.append((row, 1, message))
-                print("[账号异常][account_id=%s] %s" % (row["account_id"], message), flush=True)
+            duration_ms = int((time.monotonic() - started) * 1000)
+            results.append((row, normalized_status, message, duration_ms))
     finally:
         config.load_config = original_loader
         config.serverless = original_serverless
         config.config = original_config
 
     output = []
-    for row, status, message in results:
+    for row, status, message, duration_ms in results:
         output.extend((
-            "[账号上下文][account_id=%s][user_id=%s][name=%s]" % (
-                row["account_id"], row["user_id"], row["name"] or row["account_id"]),
+            format_account_context(row),
             message,
-            "[账号执行结束][account_id=%s][status=%s]" % (row["account_id"], status)
+            format_account_finish(row, status, duration_ms),
         ))
-    overall = 1 if failures == len(results) else 2 if failures else 3 if captcha else 0
+
+    # Skipped accounts are not attempted requests and must not mask an
+    # all-failed execution result.
+    overall = 1 if attempted and failures == attempted else 2 if failures else 3 if challenges else 0
     return overall, "\n".join(output)
