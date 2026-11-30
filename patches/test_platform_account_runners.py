@@ -195,6 +195,8 @@ class SklandMultiAccountRunnerTests(unittest.TestCase):
         self.assertNotIn("Pixel 9", sign_calls[1][3])
         self.assertIn("account_id=a", output.getvalue())
         self.assertIn("account_id=b", output.getvalue())
+        self.assertNotIn("token-a", output.getvalue())
+        self.assertNotIn("token-b", output.getvalue())
         self.assertIn("CSV_DEVICE_REQUIRED", self.skyland.header["User-Agent"])
 
     def test_invalid_enabled_value_fails_closed(self):
@@ -246,6 +248,23 @@ class SklandMultiAccountRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "所有实际执行"):
             self.entry.handler()
         self.assertEqual([call[1] for call in self.calls if call[0] == "sign"], ["token-fail"])
+
+
+    def test_skland_game_results_are_attributed_only_to_matching_games(self):
+        self.skyland.do_sign = lambda cred, enabled_games=None: (
+            False, ["明日方舟签到成功", "[终末地]角色签到失败了"]
+        )
+        status, message, game_results, duration_ms = self.entry.start({
+            "account_id": "a", "platformUserId": "uid-a", "name": "A",
+            "token": "token-a", "games": ["arknights", "endfield"],
+            "device_manufacturer": "Google", "device_model": "Pixel 9",
+            "android_version": "15",
+        })
+        self.assertEqual(status, "failed")
+        by_game = {item["game"]: item["status"] for item in game_results}
+        self.assertEqual(by_game["arknights"], "success")
+        self.assertEqual(by_game["endfield"], "failed")
+        self.assertGreaterEqual(duration_ms, 0)
 
     def test_false_success_from_platform_is_reported_as_failure(self):
         self.skyland.do_sign = lambda cred, enabled_games=None: (True, ["角色签到失败了"])
