@@ -16,7 +16,7 @@ GAME_CATALOG = {
 }
 REWARD_MARKERS = ("今天获得的奖励", "今日获得的奖励", "获得的奖励", "领取奖励成功", "奖励领取成功")
 SUCCESS_MARKERS = ("签到成功", "今天已经签到过", "今日已签到", "已经签到", "已完成签到")
-FAILURE_MARKERS = ("签到失败", "失败了", "执行异常", "请求失败", "网络超时")
+FAILURE_MARKERS = ("签到失败", "失败了", "失败", "执行异常", "请求失败", "网络超时", "错误", "error", "failed", "timeout")
 CHALLENGE_MARKERS = ("需要验证", "验证码", "captcha", "challenge")
 CONTEXT_RE = re.compile(r"\[账号上下文\]\[account_id=([^\]]+)\]")
 FINISH_RE = re.compile(r"\[账号执行结束\]\[account_id=([^\]]+)\]")
