@@ -68,6 +68,29 @@ def parse_game_selection(value, allowed_games, platform, line_number=None):
                          % (platform, where, "|".join(invalid)))
     return set(items)
 
+
+def validate_unique_account_fields(rows, platform, user_id_scope=None):
+    """Share duplicate-ID, credential and platform-user checks across runners."""
+    account_ids, credentials, user_ids = set(), set(), set()
+    for line, row in enumerate(rows, start=2):
+        account_id = str(row.get("account_id") or "").strip()
+        credential = str(row.get("credential") or "").strip()
+        user_id = str(row.get("user_id") or "").strip()
+        if not account_id or account_id in account_ids:
+            raise ValueError("%s accounts.csv 第 %d 行账号 ID 为空或重复" % (platform, line))
+        if credential and credential in credentials:
+            raise ValueError("%s accounts.csv 存在重复凭据；拒绝重复执行" % platform)
+        if user_id:
+            scope = str(row.get(user_id_scope) or "") if user_id_scope else ""
+            user_key = (scope, user_id)
+            if user_key in user_ids:
+                raise ValueError("%s accounts.csv 存在重复 user_id；拒绝重复执行" % platform)
+            user_ids.add(user_key)
+        account_ids.add(account_id)
+        if credential:
+            credentials.add(credential)
+
+
 def read_account_rows(path, expected_platform):
     if not os.path.isfile(path):
         raise FileNotFoundError("缺少必需的 accounts.csv；云函数只支持 CSV 账号")
