@@ -130,7 +130,7 @@ def format_checkin_result_logs(message, account_games=None):
     return output
 
 
-def _classify_game_status(lines, selected_games, game_key, account_status):
+def _classify_game_status(lines, selected_games, game_key, account_status, detected_games=None):
     text = "\n".join(lines).casefold()
     if any(marker.casefold() in text for marker in CHALLENGE_MARKERS):
         return "challenge"
@@ -140,7 +140,7 @@ def _classify_game_status(lines, selected_games, game_key, account_status):
         return "success"
     # A platform's account result is safe to apply only when this account selected
     # exactly one game. Never spread a multi-game aggregate status across games.
-    if len(selected_games) == 1 and game_key in selected_games:
+    if len(selected_games) == 1 and game_key in selected_games and not detected_games:
         return account_status
     return "unknown"
 
@@ -221,10 +221,14 @@ def emit_checkin_result_logs(message, csv_path=None):
     for account, raw_result, account_status, duration_ms in account_blocks:
         account_id = account["account_id"]
         selected = metadata.get(account_id, {}).get("games", set())
+        raw_game_identities = {_game_in_line(line) for line in raw_result.splitlines()}
+        raw_game_identities.discard("")
         game_results = []
         for game_key in sorted(selected):
             lines = grouped.get((account_id, game_key), [])
-            game_status = _classify_game_status(lines, selected, game_key, account_status)
+            game_status = _classify_game_status(
+                lines, selected, game_key, account_status, raw_game_identities
+            )
             game_results.append({
                 "game": game_key,
                 "status": game_status,
