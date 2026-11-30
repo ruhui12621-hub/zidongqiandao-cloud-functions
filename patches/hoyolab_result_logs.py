@@ -3,7 +3,7 @@ import csv
 import os
 import re
 
-from checkin_logging import emit_account_result, emit_run_start, emit_run_summary, redact_sensitive_text
+from checkin_logging import emit_account_result, emit_run_summary, redact_sensitive_text
 from account_csv_schema import read_account_rows, parse_enabled
 
 GAME_CATALOG = {
@@ -199,7 +199,6 @@ def emit_checkin_result_logs(message, csv_path=None):
 
     total = max(len(metadata), len(account_blocks))
     disabled = sum(1 for item in metadata.values() if not item["enabled"])
-    emit_run_start("HoYoLAB", total, total - disabled, disabled)
     normalized = format_checkin_result_logs(message, {
         key: value["games"] for key, value in metadata.items()
     })
