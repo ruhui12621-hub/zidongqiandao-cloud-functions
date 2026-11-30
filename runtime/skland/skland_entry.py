@@ -56,6 +56,7 @@ def load_accounts():
 
 def _game_results(messages, selected_games, account_status):
     grouped = {game: [] for game in selected_games}
+    identity_conflict = False
     for message in messages:
         text = str(message)
         matches = [
@@ -64,14 +65,16 @@ def _game_results(messages, selected_games, account_status):
         ]
         if len(matches) == 1 and matches[0] in grouped:
             grouped[matches[0]].append(text)
-        elif not matches and len(selected_games) == 1:
+        elif matches:
+            identity_conflict = True
+        elif len(selected_games) == 1:
             grouped[selected_games[0]].append(text)
 
     results = []
     for game in selected_games:
         lines = grouped[game]
         status = message_status("\n".join(lines))
-        if status == "unknown" and len(selected_games) == 1:
+        if status == "unknown" and len(selected_games) == 1 and not identity_conflict:
             status = account_status
         results.append({
             "game": game,
