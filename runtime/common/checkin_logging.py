@@ -11,23 +11,23 @@ STATUS_LABELS = {
 
 # Redact common credential forms without suppressing ordinary error messages.
 _SECRET_ASSIGNMENT_RE = re.compile(
-    r"(?i)(\\b(?:cookie|set-cookie|stoken|access_token|refresh_token|"
-    r"authorization|api[_-]?key|client[_-]?secret|password)\\b\\s*[:=]\\s*)"
-    r"([^\\s,;]+)"
+    r"(?i)(\b(?:cookie|set-cookie|stoken|access_token|refresh_token|"
+    r"authorization|api[_-]?key|client[_-]?secret|password)\b\s*[:=]\s*)"
+    r"([^\s,;]+)"
 )
-_BEARER_RE = re.compile(r"(?i)(\\bBearer\\s+)[A-Za-z0-9._~+/=-]+")
+_BEARER_RE = re.compile(r"(?i)(\bBearer\s+)[A-Za-z0-9._~+/=-]+")
 
 
 def _field(value):
     """Keep marker fields on one line and prevent marker-delimiter injection."""
     value = str(value or "").replace("[", "（").replace("]", "）")
-    return re.sub(r"[\\r\\n\\t\\x00-\\x1f]+", " ", value).strip()
+    return re.sub(r"[\r\n\t\x00-\x1f]+", " ", value).strip()
 
 
 def redact_sensitive_text(value):
     text = "" if value is None else str(value)
-    text = _SECRET_ASSIGNMENT_RE.sub(r"\\1[REDACTED]", text)
-    return _BEARER_RE.sub(r"\\1[REDACTED]", text)
+    text = _SECRET_ASSIGNMENT_RE.sub(r"\1[REDACTED]", text)
+    return _BEARER_RE.sub(r"\1[REDACTED]", text)
 
 
 
