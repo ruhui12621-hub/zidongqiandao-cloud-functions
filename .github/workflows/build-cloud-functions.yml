@@ -5,6 +5,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Only the newest main-branch package build is useful; avoid wasting runner
+# minutes on stale builds when several related fixes are pushed in sequence.
+concurrency:
+  group: cloud-functions-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
