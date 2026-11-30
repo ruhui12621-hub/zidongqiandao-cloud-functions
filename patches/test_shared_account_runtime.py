@@ -169,7 +169,7 @@ class DeviceRequestContextTests(unittest.TestCase):
             "user_id": "u-1",
             "name": "A]\\n[账号结果]",
         })
-        self.assertNotIn("\\n", marker)
+        self.assertNotIn("\n", marker)
         self.assertNotIn("][账号结果]", marker)
 
     def test_signed_platform_headers_replace_the_hard_coded_android_model(self):
