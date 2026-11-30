@@ -266,6 +266,20 @@ class SklandMultiAccountRunnerTests(unittest.TestCase):
         self.assertEqual(by_game["endfield"], "failed")
         self.assertGreaterEqual(duration_ms, 0)
 
+
+    def test_skland_single_game_fallback_does_not_override_conflicting_game_name(self):
+        self.skyland.do_sign = lambda cred, enabled_games=None: (
+            True, ["终末地角色签到成功"]
+        )
+        status, message, game_results, duration_ms = self.entry.start({
+            "account_id": "a", "platformUserId": "uid-a", "name": "A",
+            "token": "token-a", "games": ["arknights"],
+            "device_manufacturer": "Google", "device_model": "Pixel 9",
+            "android_version": "15",
+        })
+        self.assertEqual(status, "success")
+        self.assertEqual(game_results[0]["status"], "unknown")
+
     def test_false_success_from_platform_is_reported_as_failure(self):
         self.skyland.do_sign = lambda cred, enabled_games=None: (True, ["角色签到失败了"])
         result = self.entry.start({
