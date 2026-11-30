@@ -43,6 +43,16 @@ class HoYoLABResultLogTests(unittest.TestCase):
         rows = format_checkin_result_logs(message, {"a": {"zzz", "genshin"}})
         self.assertTrue(any("[account_id=a][game=zzz] 今天获得的奖励" in row for row in rows))
 
+
+    def test_reward_is_not_assigned_to_single_selected_game_when_other_game_is_detected(self):
+        message = """[账号上下文][account_id=a][user_id=111][name=A]
+今天获得的奖励：奖励A
+海外版：原神：
+[账号执行结束][account_id=a][status=0]"""
+        rows = format_checkin_result_logs(message, {"a": {"zzz"}})
+        self.assertTrue(any("[account_id=a][其他] 今天获得的奖励" in row for row in rows))
+        self.assertFalse(any("[account_id=a][game=zzz] 今天获得的奖励" in row for row in rows))
+
     def test_ambiguous_reward_is_not_guessed(self):
         message = """[账号上下文][account_id=a][user_id=111][name=A]
 今天获得的奖励：奖励A
