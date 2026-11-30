@@ -118,6 +118,7 @@ def start(account):
 
 
 def handler(context=None):
+    run_started = time.monotonic()
     accounts = load_accounts()
     active = [account for account in accounts if account["enabled"]]
     disabled = len(accounts) - len(active)
@@ -151,6 +152,7 @@ def handler(context=None):
         "森空岛", len(accounts), succeeded, failed, skipped,
         challenge=challenges, disabled=disabled, unknown=unknown,
         attempted=attempted,
+        duration_ms=int((time.monotonic() - run_started) * 1000),
     )
     if attempted and failed == attempted:
         raise RuntimeError("所有实际执行的森空岛账号均签到失败")
