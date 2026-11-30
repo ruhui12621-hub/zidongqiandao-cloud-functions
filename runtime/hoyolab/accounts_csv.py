@@ -4,7 +4,7 @@ import time
 
 import config
 import main
-from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
+from account_csv_schema import read_account_rows, validate_device_identity, parse_enabled, parse_game_selection, validate_unique_account_fields
 from device_request_context import account_device_context
 from checkin_logging import format_account_context, format_account_finish, emit_run_start
 
@@ -17,12 +17,10 @@ OS_GAMES = {"genshin", "honkai3rd", "tears_of_themis", "honkai_sr", "zzz"}
 def load_accounts():
     """Read the only supported HoYoLAB account source: current 19-column accounts.csv."""
     rows = read_account_rows(CSV_PATH, "hoyolab")
-    ids, credentials, user_ids = set(), set(), set()
+    validate_unique_account_fields(rows, "HoYoLAB", user_id_scope="server")
     for line, row in enumerate(rows, start=2):
         if row["server"] not in ("cn", "os"):
             raise ValueError("accounts.csv 第 %d 行 server 必须为 cn/os" % line)
-        if not row["account_id"] or row["account_id"] in ids:
-            raise ValueError("accounts.csv 第 %d 行账号 ID 为空或重复" % line)
         active = parse_enabled(row["enabled"], "HoYoLAB", line)
         if active:
             validate_device_identity(row, "HoYoLAB", line)
@@ -32,15 +30,6 @@ def load_accounts():
             raise ValueError("accounts.csv 第 %d 行国服账号缺少 stuid/stoken/mid" % line)
         allowed = CN_GAMES if row["server"] == "cn" else OS_GAMES
         games = parse_game_selection(row["games"], allowed, "HoYoLAB", line)
-        if row["credential"] and row["credential"] in credentials:
-            raise ValueError("accounts.csv 存在重复凭据；拒绝重复执行")
-        if row["user_id"] and (row["server"], row["user_id"]) in user_ids:
-            raise ValueError("accounts.csv 存在重复 user_id；拒绝重复执行")
-        ids.add(row["account_id"])
-        if row["credential"]:
-            credentials.add(row["credential"])
-        if row["user_id"]:
-            user_ids.add((row["server"], row["user_id"]))
         row["games_set"] = games
         row["active"] = active
     return rows
