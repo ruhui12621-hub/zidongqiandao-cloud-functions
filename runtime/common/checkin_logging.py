@@ -40,7 +40,7 @@ def message_status(value):
     if any(item in text for item in ("需要验证", "验证码", "captcha", "challenge")):
         return "challenge"
     if any(item in text for item in ("签到失败", "失败了", "失败", "执行异常", "请求失败",
-                                     "网络超时", "过期", "未授权", "timeout", "error",
+                                     "网络超时", "过期", "未授权", "错误", "timeout", "error",
                                      "failed", "traceback", "exception:")):
         return "failed"
     if any(item in text for item in ("签到成功", "已经签到", "已签到", "奖励领取成功")):
