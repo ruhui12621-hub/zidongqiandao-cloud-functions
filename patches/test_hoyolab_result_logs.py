@@ -1,8 +1,12 @@
 import unittest
 import io
+import csv
+import os
+import tempfile
 from contextlib import redirect_stdout
 
 from hoyolab_result_logs import format_checkin_result_logs, emit_checkin_result_logs
+from account_csv_schema import FIELDS
 
 
 class HoYoLABResultLogTests(unittest.TestCase):
@@ -56,6 +60,61 @@ class HoYoLABResultLogTests(unittest.TestCase):
         rows = format_checkin_result_logs(message, {"a": {"zzz"}})
         self.assertTrue(any("[account_id=a][game=zzz] 2026-11-28 INFO 海外版" in row for row in rows))
         self.assertTrue(any("[account_id=a][game=zzz] 签到成功" in row for row in rows))
+
+
+    def test_emitter_writes_game_status_and_counts_disabled_separately(self):
+        handle = tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", delete=False)
+        self.addCleanup(lambda: os.path.exists(handle.name) and os.unlink(handle.name))
+        writer = csv.DictWriter(handle, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerow({
+            "account_id": "account-a", "platform": "hoyolab", "server": "os",
+            "name": "A", "user_id": "uid-a", "credential": "secret-a",
+            "games": "zzz", "enabled": "true",
+        })
+        writer.writerow({
+            "account_id": "account-b", "platform": "hoyolab", "server": "os",
+            "name": "B", "user_id": "uid-b", "credential": "secret-b",
+            "games": "genshin", "enabled": "false",
+        })
+        handle.close()
+
+        message = """[账号上下文][account_id=account-a][user_id=uid-a][name=A]
+今天获得的奖励：3x 音擎电源
+海外版：绝区零：
+[账号执行结束][account_id=account-a][status=0]"""
+        output = io.StringIO()
+        with redirect_stdout(output):
+            emit_checkin_result_logs(message, handle.name)
+        value = output.getvalue()
+        self.assertIn("[签到结果][account_id=account-a][game=zzz][状态=成功]", value)
+        self.assertIn("[运行汇总][平台=HoYoLAB][账号总数=2][成功=1][失败=0][跳过=0]", value)
+        self.assertIn("[状态未知=0][禁用=1]", value)
+        self.assertNotIn("secret-a", value)
+        self.assertNotIn("secret-b", value)
+
+    def test_multi_game_status_is_not_guessed_from_account_aggregate(self):
+        handle = tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", delete=False)
+        self.addCleanup(lambda: os.path.exists(handle.name) and os.unlink(handle.name))
+        writer = csv.DictWriter(handle, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerow({
+            "account_id": "account-a", "platform": "hoyolab", "server": "os",
+            "name": "A", "user_id": "uid-a", "credential": "secret-a",
+            "games": "zzz|genshin", "enabled": "true",
+        })
+        handle.close()
+
+        message = """[账号上下文][account_id=account-a][user_id=uid-a][name=A]
+海外版：绝区零：
+今天获得的奖励：奖励A
+[账号执行结束][account_id=account-a][status=0]"""
+        output = io.StringIO()
+        with redirect_stdout(output):
+            emit_checkin_result_logs(message, handle.name)
+        value = output.getvalue()
+        self.assertIn("[game=zzz][状态=成功]", value)
+        self.assertIn("[game=genshin][状态=状态未知]", value)
 
     def test_emitter_preserves_raw_return_and_reports_account_summary(self):
         message = """[账号上下文][account_id=a][user_id=111][name=A]
