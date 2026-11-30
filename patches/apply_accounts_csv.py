@@ -131,6 +131,8 @@ def main_handler(event: dict, context: dict):
 def patch_skland():
     skyland_file = SKLAND / "skyland.py"
     skyland_source = skyland_file.read_text(encoding="utf-8")
+    if "from checkin_logging import message_indicates_failure" not in skyland_source:
+        skyland_source = "from checkin_logging import message_indicates_failure\\n" + skyland_source
     # The previous fixed Samsung model is not a fallback; the runtime must supply CSV identity.
     skyland_source = skyland_source.replace("SM-A5560", "CSV_DEVICE_REQUIRED")
     # Fail closed on binding-list authentication/API errors instead of treating them as an empty account.
@@ -213,7 +215,7 @@ def patch_skland():
             else:
                 continue
             messages = [str(message) for message in (messages or [])]
-            if not messages or any("签到失败了" in message or "签到失败" in message for message in messages):
+            if not messages or any(message_indicates_failure(message) for message in messages):
                 success = False
             logs_out.extend(messages)
         except Exception as exc:
