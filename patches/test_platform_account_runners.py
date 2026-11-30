@@ -237,8 +237,9 @@ class SklandMultiAccountRunnerTests(unittest.TestCase):
             "device_manufacturer": "Google", "device_model": "Pixel 9",
             "android_version": "15",
         })
-        self.assertFalse(result[0])
+        self.assertEqual(result[0], "failed")
         self.assertIn("签到失败", result[1])
+        self.assertEqual(result[2][0]["status"], "failed")
 
 
 if __name__ == "__main__":
