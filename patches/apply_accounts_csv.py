@@ -132,7 +132,16 @@ def patch_skland():
     skyland_file = SKLAND / "skyland.py"
     skyland_source = skyland_file.read_text(encoding="utf-8")
     if "from checkin_logging import message_indicates_failure" not in skyland_source:
-        skyland_source = "from checkin_logging import message_indicates_failure\n" + skyland_source
+        tree = ast.parse(skyland_source)
+        insert_after = 0
+        if tree.body and isinstance(tree.body[0], ast.Expr) and isinstance(tree.body[0].value, ast.Constant) and isinstance(tree.body[0].value.value, str):
+            insert_after = tree.body[0].end_lineno
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+                insert_after = max(insert_after, node.end_lineno)
+        lines = skyland_source.splitlines(keepends=True)
+        lines.insert(insert_after, "from checkin_logging import message_indicates_failure\\n")
+        skyland_source = "".join(lines)
     # The previous fixed Samsung model is not a fallback; the runtime must supply CSV identity.
     skyland_source = skyland_source.replace("SM-A5560", "CSV_DEVICE_REQUIRED")
     # Fail closed on binding-list authentication/API errors instead of treating them as an empty account.
