@@ -1,4 +1,5 @@
 """HoYoLAB account/game log normalization with lossless raw output."""
+import csv
 import os
 import re
 
