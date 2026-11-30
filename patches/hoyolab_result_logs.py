@@ -20,6 +20,7 @@ FAILURE_MARKERS = ("签到失败", "失败了", "执行异常", "请求失败", 
 CHALLENGE_MARKERS = ("需要验证", "验证码", "captcha", "challenge")
 CONTEXT_RE = re.compile(r"\[账号上下文\]\[account_id=([^\]]+)\]")
 FINISH_RE = re.compile(r"\[账号执行结束\]\[account_id=([^\]]+)\]")
+DURATION_RE = re.compile(r"\[duration_ms=(\d+)\]")
 GAME_LOG_RE = re.compile(r"\[签到结果\]\[account_id=([^\]]+)\]\[game=([^\]]+)\]\s*(.*)")
 
 
@@ -153,10 +154,11 @@ def emit_checkin_result_logs(message, csv_path=None):
     account = None
     raw_lines = []
     status = "unknown"
+    duration_ms = None
 
     def flush():
         if account is not None:
-            account_blocks.append((dict(account), "\n".join(raw_lines), status))
+            account_blocks.append((dict(account), "\n".join(raw_lines), status, duration_ms))
 
     for raw_line in str(message or "").splitlines():
         context = CONTEXT_RE.search(raw_line)
@@ -172,13 +174,17 @@ def emit_checkin_result_logs(message, csv_path=None):
             }
             raw_lines = []
             status = "unknown"
+            duration_ms = None
             continue
         if FINISH_RE.search(raw_line):
             status = _status_from_finish(raw_line)
+            duration_match = DURATION_RE.search(raw_line)
+            duration_ms = int(duration_match.group(1)) if duration_match else None
             flush()
             account = None
             raw_lines = []
             status = "unknown"
+            duration_ms = None
             continue
         if account is not None:
             raw_lines.append(raw_line)
@@ -197,7 +203,8 @@ def emit_checkin_result_logs(message, csv_path=None):
             grouped.setdefault((match.group(1), match.group(2)), []).append(match.group(3))
 
     counts = {"success": 0, "failed": 0, "skipped": 0, "challenge": 0, "unknown": 0}
-    for account, raw_result, account_status in account_blocks:
+    total_duration_ms = 0
+    for account, raw_result, account_status, duration_ms in account_blocks:
         account_id = account["account_id"]
         selected = metadata.get(account_id, {}).get("games", set())
         game_results = []
@@ -209,7 +216,12 @@ def emit_checkin_result_logs(message, csv_path=None):
                 "status": game_status,
                 "message": " | ".join(lines) if lines else "没有找到可归属此游戏的签到日志",
             })
-        emit_account_result("HoYoLAB", account, raw_result, account_status, game_results=game_results)
+        emit_account_result(
+            "HoYoLAB", account, raw_result, account_status,
+            game_results=game_results, duration_ms=duration_ms,
+        )
+        if duration_ms is not None:
+            total_duration_ms += duration_ms
         counts[account_status if account_status in counts else "unknown"] += 1
 
     if metadata_error:
@@ -222,4 +234,5 @@ def emit_checkin_result_logs(message, csv_path=None):
         counts["success"], counts["failed"], counts["skipped"],
         challenge=counts["challenge"], disabled=disabled,
         unknown=counts["unknown"], attempted=sum(counts[key] for key in ("success", "failed", "challenge", "unknown")),
+        duration_ms=total_duration_ms,
     )
