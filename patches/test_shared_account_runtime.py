@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from account_csv_schema import FIELDS, LEGACY_FIELDS, read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
 from device_request_context import account_device_context, platform_user_agent_context, _decorate
+from checkin_logging import redact_sensitive_text, message_status, format_account_context
 
 
 class SharedAccountSchemaTests(unittest.TestCase):
@@ -46,6 +47,16 @@ class SharedAccountSchemaTests(unittest.TestCase):
             "android_version": "15",
         }, "HoYoLAB")
         self.assertEqual(identity["device_model"], "Pixel 9 Pro")
+
+
+    def test_optional_device_metadata_rejects_control_characters(self):
+        with self.assertRaisesRegex(ValueError, "device_code"):
+            validate_device_identity({
+                "device_manufacturer": "Google",
+                "device_model": "Pixel 9",
+                "android_version": "15",
+                "device_code": "code\\nInjected: yes",
+            }, "HoYoLAB")
 
     def test_enabled_value_is_strict_and_never_silently_disables(self):
         self.assertTrue(parse_enabled("true", "HoYoLAB", 2))
@@ -125,6 +136,41 @@ class DeviceRequestContextTests(unittest.TestCase):
         self.assertIn("SM-S9380", second_headers["User-Agent"])
         self.assertNotIn("Pixel 9", second_headers["User-Agent"])
         self.assertEqual(original, {"User-Agent": "ExistingClient/1.0"})
+
+
+    def test_platform_headers_are_restored_if_context_setup_raises(self):
+        class BrokenDict(dict):
+            def keys(self):
+                raise RuntimeError("simulated header inspection failure")
+
+        original = "Mozilla/5.0 (Linux; Android 12; CSV_DEVICE_REQUIRED)"
+        module = SimpleNamespace(header={"User-Agent": original}, broken=BrokenDict())
+        row = {
+            "device_manufacturer": "Google",
+            "device_model": "Pixel 9",
+            "android_version": "15",
+        }
+        with self.assertRaisesRegex(RuntimeError, "inspection failure"):
+            with platform_user_agent_context(module, row):
+                pass
+        self.assertEqual(module.header["User-Agent"], original)
+
+    def test_shared_log_helpers_redact_secrets_and_classify_outcomes(self):
+        value = redact_sensitive_text("Cookie=secret123 Authorization: Bearer abc.def Token=not-a-secret")
+        self.assertNotIn("secret123", value)
+        self.assertNotIn("abc.def", value)
+        self.assertNotIn("not-a-secret", value)
+        self.assertEqual(message_status("签到成功，获得奖励"), "success")
+        self.assertEqual(message_status("角色签到失败了"), "failed")
+        self.assertEqual(message_status("需要验证码"), "challenge")
+        self.assertEqual(message_status("平台返回了一段未知文本"), "unknown")
+        marker = format_account_context({
+            "account_id": "id]inject",
+            "user_id": "u-1",
+            "name": "A]\\n[账号结果]",
+        })
+        self.assertNotIn("\\n", marker)
+        self.assertNotIn("][账号结果]", marker)
 
     def test_signed_platform_headers_replace_the_hard_coded_android_model(self):
         base = "Mozilla/5.0 (Linux; Android 12; SM-A5560 Build/V417IR; wv) AppleWebKit/537.36"
