@@ -1,9 +1,9 @@
 """HoYoLAB account/game log normalization with lossless raw output."""
-import csv
 import os
 import re
 
 from checkin_logging import emit_account_result, emit_run_start, emit_run_summary
+from account_csv_schema import read_account_rows, parse_enabled
 
 GAME_CATALOG = {
     "genshin": ("原神", "Genshin Impact", "genshin"),
@@ -35,23 +35,22 @@ def _game_in_line(line):
 
 
 def load_account_metadata(csv_path=None):
-    """Read only non-secret account metadata needed to label logs and count disabled rows."""
+    """Read validated, non-secret account metadata for log attribution and summaries."""
     if csv_path is None:
         csv_path = os.path.join(os.path.dirname(__file__), "config", "accounts.csv")
     result = {}
-    with open(csv_path, "r", encoding="utf-8-sig", newline="") as source:
-        for row in csv.DictReader(source):
-            account_id = (row.get("account_id") or "").strip()
-            if not account_id:
-                continue
-            games = {item.strip() for item in (row.get("games") or "").split("|") if item.strip()}
-            enabled = str(row.get("enabled") or "").strip().lower() in ("1", "true")
-            result[account_id] = {
-                "games": games,
-                "enabled": enabled,
-                "name": (row.get("name") or "").strip(),
-                "user_id": (row.get("user_id") or "").strip(),
-            }
+    rows = read_account_rows(csv_path, "hoyolab")
+    for line, row in enumerate(rows, start=2):
+        account_id = row["account_id"]
+        if not account_id:
+            continue
+        games = {item.strip() for item in row["games"].split("|") if item.strip()}
+        result[account_id] = {
+            "games": games,
+            "enabled": parse_enabled(row["enabled"], "HoYoLAB", line),
+            "name": row["name"],
+            "user_id": row["user_id"],
+        }
     return result
 
 
@@ -184,7 +183,7 @@ def emit_checkin_result_logs(message, csv_path=None):
             raw_lines.append(raw_line)
     flush()
 
-    total = len(metadata) if metadata else len(account_blocks)
+    total = max(len(metadata), len(account_blocks))
     disabled = sum(1 for item in metadata.values() if not item["enabled"])
     emit_run_start("HoYoLAB", total, total - disabled, disabled)
     normalized = format_checkin_result_logs(message, {
