@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from account_csv_schema import FIELDS, LEGACY_FIELDS, read_account_rows, validate_device_identity, parse_enabled, parse_game_selection
+from account_csv_schema import FIELDS, LEGACY_FIELDS, read_account_rows, validate_device_identity, parse_enabled, parse_game_selection, validate_unique_account_fields
 from device_request_context import account_device_context, platform_user_agent_context, _decorate
 from checkin_logging import redact_sensitive_text, message_status, format_account_context
 
@@ -31,6 +31,20 @@ class SharedAccountSchemaTests(unittest.TestCase):
         path = self._write(("accounts", "cookie"))
         with self.assertRaises(ValueError):
             read_account_rows(path, "hoyolab")
+
+
+    def test_shared_duplicate_account_validation_respects_platform_scope(self):
+        rows = [
+            {"account_id": "cn-a", "credential": "cookie-a", "server": "cn", "user_id": "same"},
+            {"account_id": "os-a", "credential": "cookie-b", "server": "os", "user_id": "same"},
+        ]
+        validate_unique_account_fields(rows, "HoYoLAB", user_id_scope="server")
+        with self.assertRaisesRegex(ValueError, "重复凭据"):
+            validate_unique_account_fields(rows + [
+                {"account_id": "os-b", "credential": "cookie-b", "server": "os", "user_id": "other"}
+            ], "HoYoLAB", user_id_scope="server")
+        with self.assertRaisesRegex(ValueError, "重复 user_id"):
+            validate_unique_account_fields(rows, "森空岛")
 
     def test_device_identity_requires_model_manufacturer_and_android_version(self):
         with self.assertRaisesRegex(ValueError, "device_model"):
