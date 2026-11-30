@@ -24,8 +24,11 @@ def _field(value):
     return re.sub(r"[\r\n\t\x00-\x1f]+", " ", value).strip()
 
 
-def redact_sensitive_text(value):
+def redact_sensitive_text(value, secrets=None):
     text = "" if value is None else str(value)
+    for secret in sorted({str(item) for item in (secrets or ()) if item}, key=len, reverse=True):
+        if len(secret) >= 4:
+            text = text.replace(secret, "[REDACTED]")
     text = _BEARER_RE.sub(r"\1[REDACTED]", text)
     return _SECRET_ASSIGNMENT_RE.sub(r"\1[REDACTED]", text)
 
@@ -73,11 +76,12 @@ def emit_account_result(platform, account, raw_result, status, game_results=None
     platform = _field(platform)
     print("[账号开始][平台=%s][account_id=%s][user_id=%s][name=%s]" %
           (platform, account_id, user_id, name), flush=True)
+    secrets = [account.get(key) for key in ("token", "credential", "cookie", "stoken")]
     print("[原始返回开始][account_id=%s]" % account_id, flush=True)
     raw = "" if raw_result is None else str(raw_result)
     if raw:
         for line in raw.splitlines():
-            print(redact_sensitive_text(line), flush=True)
+            print(redact_sensitive_text(line, secrets), flush=True)
     else:
         print("[空返回]", flush=True)
     print("[原始返回结束][account_id=%s]" % account_id, flush=True)
@@ -86,7 +90,7 @@ def emit_account_result(platform, account, raw_result, status, game_results=None
         game = _field(result.get("game"))
         if not game or game == "other":
             continue
-        message = redact_sensitive_text(result.get("message", ""))
+        message = redact_sensitive_text(result.get("message", ""), secrets)
         game_duration = result.get("duration_ms")
         suffix = "[耗时毫秒=%d]" % max(0, int(game_duration)) if isinstance(game_duration, (int, float)) else ""
         print("[签到结果][account_id=%s][game=%s][状态=%s]%s %s" %
