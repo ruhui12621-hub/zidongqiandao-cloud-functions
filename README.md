@@ -51,3 +51,9 @@ GitHub Actions 会运行：
 - 最终 ZIP 文件结构、入口、CSV-only 约束和 Python 编译检查。
 
 云函数保持顺序执行，不引入额外云端服务、持久化数据库、IAM 权限或付费依赖。
+
+## 开源许可
+
+本仓库的原创程序代码采用 [BSD Zero Clause License（0BSD）](LICENSE)。欢迎用于任何用途，包括商业使用、修改和再发布，无需署名。
+
+0BSD 授权覆盖本仓库原创的补丁、运行时辅助代码和构建脚本。[原始源码包](source-bundle.zip)中的 HoYoLAB 和森空岛上游代码保留 MIT 许可证，见包内的 `hoyolab/LICENSE` 和 `skland/LICENSE`。再分发包含上游代码的成品时须保留相应的许可和版权声明。
